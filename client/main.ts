@@ -1,9 +1,9 @@
 import './style.css';
-import { GAME_CONFIG } from '../shared/config.js';
-import type { GameSnapshot, RoleId } from '../shared/types.js';
+import type { GameSnapshot, PlayerInput } from '../shared/types.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { ClientNet } from './net/ClientNet.js';
-import { TheaterScene } from './scene/TheaterScene.js';
+import { DownhillScene } from './scene/DownhillScene.js';
+import { DraftUI } from './ui/DraftUI.js';
 import { HudUI } from './ui/HudUI.js';
 import { LobbyUI } from './ui/LobbyUI.js';
 import { ResultsUI } from './ui/ResultsUI.js';
@@ -11,44 +11,45 @@ import { ResultsUI } from './ui/ResultsUI.js';
 const canvasContainer = document.getElementById('canvas-container')!;
 const uiLayer = document.getElementById('ui-layer')!;
 
-const theater = new TheaterScene(canvasContainer);
+const scene3d = new DownhillScene(canvasContainer);
 const sound = new SoundEngine();
 
-let currentRole: RoleId = 'stage_manager';
-let currentSnapshot: GameSnapshot | null = null;
-let inGame = false;
-let resultsShown = false;
-const playedEventIds = new Set<number>();
+let currentSnap: GameSnapshot | null = null;
+let inMatch = false;
+const playedSoundIds = new Set<number>();
 
-// Состояние ввода для осветителя
-const keysDown = new Set<string>();
-let spotLocalX = 0;
-let spotLocalZ = 0.2;
-let spotLocalRadius: number = GAME_CONFIG.SPOT_RADIUS_DEFAULT;
+// Ввод с клавиатуры
+const keys = new Set<string>();
+let queuedGadget = false;
+let queuedJump = false;
 
 const net = new ClientNet({
   onRoomState: (room) => {
-    const me = room.players.find((p) => p.id === room.youId);
-    if (me?.role) {
-      currentRole = me.role;
-    }
     lobby.setRoomState(room);
-    if (room.started && !inGame) {
-      enterGame(currentRole);
+    if (room.started && !inMatch) {
+      enterMatch();
     }
   },
   onSnapshot: (snap) => {
-    currentSnapshot = snap;
-    if (!inGame) {
-      enterGame(currentRole);
-    }
-    hud.update(snap);
-    processSoundAndReactions(snap);
+    currentSnap = snap;
+    if (!inMatch) enterMatch();
 
-    if (snap.phase === 'finished' && snap.summary && !resultsShown) {
-      resultsShown = true;
-      results.show(snap.summary);
+    const myId = net.getMyId();
+    hud.update(snap, myId);
+    draft.update(snap, myId);
+    results.update(snap, myId);
+
+    // Звуковые события
+    for (const ev of snap.events) {
+      if (playedSoundIds.has(ev.id)) continue;
+      playedSoundIds.add(ev.id);
+      sound.play(ev.type);
     }
+    if (playedSoundIds.size > 300) playedSoundIds.clear();
+
+    const me = snap.racers.find((r) => r.id === myId);
+    const racing = snap.phase === 'racing' && !snap.paused && Boolean(me && !me.finished && me.respawnTimer <= 0);
+    sound.updateEngine(me?.vz ?? 0, racing, Boolean(me && (me.nitroTimer > 0 || me.boostTimer > 0)));
   },
   onError: (msg) => {
     lobby.setError(msg);
@@ -59,26 +60,23 @@ const net = new ClientNet({
 });
 
 const lobby = new LobbyUI(uiLayer, {
-  onSolo: (name, role) => {
+  onSolo: (name, vehicle, mode, botCount) => {
     sound.unlock();
-    currentRole = role;
-    enterGame(role);
-    net.startSolo(name, role);
+    enterMatch();
+    net.startSolo(name, vehicle, mode, botCount);
   },
-  onCreateRoom: (name, role) => {
+  onCreateRoom: (name, vehicle, mode, botCount) => {
     sound.unlock();
-    currentRole = role;
-    net.connectAndSend({ type: 'CREATE_ROOM', name, role });
+    net.connectAndSend({ type: 'CREATE_ROOM', name, vehicle, mode, botCount });
   },
-  onJoinRoom: (code, name, role) => {
+  onJoinRoom: (code, name, vehicle) => {
     sound.unlock();
-    currentRole = role;
-    net.connectAndSend({ type: 'JOIN_ROOM', code, name, role });
+    if (!net.tryReconnect(code)) {
+      net.connectAndSend({ type: 'JOIN_ROOM', code, name, vehicle });
+    }
   },
-  onSelectRole: (role) => {
-    currentRole = role;
-    net.selectRole(role);
-  },
+  onSelectVehicle: (vehicle) => net.selectVehicle(vehicle),
+  onSelectMode: (mode, botCount) => net.selectMode(mode, botCount),
   onStartGame: () => {
     sound.unlock();
     net.startRoomGame();
@@ -90,171 +88,118 @@ const lobby = new LobbyUI(uiLayer, {
 });
 
 const hud = new HudUI(uiLayer, {
-  onAction: (action) => {
-    sound.unlock();
-    net.sendAction(action);
-  },
   onToggleMute: () => {
     sound.unlock();
     return sound.toggleMute();
   },
-  onExit: () => {
-    exitToLobby();
+  onVolumeChange: (v) => {
+    sound.unlock();
+    sound.setVolume(v);
   },
+  onTogglePause: () => {
+    net.togglePause();
+  },
+  onUseGadget: () => {
+    queuedGadget = true;
+  },
+  onExit: () => exitToLobby(),
+});
+
+const draft = new DraftUI(uiLayer, (upgrade) => {
+  sound.unlock();
+  net.pickUpgrade(upgrade);
 });
 
 const results = new ResultsUI(uiLayer, {
   onRestart: () => {
-    resultsShown = false;
-    playedEventIds.clear();
+    playedSoundIds.clear();
     net.restartGame();
   },
-  onBackToLobby: () => {
-    exitToLobby();
-  },
+  onLobby: () => exitToLobby(),
 });
 
-function enterGame(role: RoleId): void {
-  inGame = true;
-  resultsShown = false;
-  playedEventIds.clear();
-  spotLocalX = 0;
-  spotLocalZ = 0.2;
-  spotLocalRadius = GAME_CONFIG.SPOT_RADIUS_DEFAULT;
-
+function enterMatch(): void {
+  inMatch = true;
+  playedSoundIds.clear();
   lobby.hide();
+  draft.hide();
   results.hide();
-  hud.setRole(role);
-  hud.show();
+  hud.show(net.isSolo());
 }
 
 function exitToLobby(errorMsg?: string): void {
-  inGame = false;
-  resultsShown = false;
-  currentSnapshot = null;
-  playedEventIds.clear();
+  inMatch = false;
+  currentSnap = null;
+  playedSoundIds.clear();
+  sound.updateEngine(0, false, false);
   net.disconnect();
   hud.hide();
+  draft.hide();
   results.hide();
   lobby.setRoomState(null);
   if (errorMsg) lobby.setError(errorMsg);
   lobby.show();
 }
 
-function processSoundAndReactions(snap: GameSnapshot): void {
-  for (const ev of snap.recentEvents) {
-    if (playedEventIds.has(ev.id)) continue;
-    playedEventIds.add(ev.id);
-    sound.play(ev.type, ev.intensity);
-    if (ev.type === 'applause' || ev.type === 'laugh' || ev.type === 'gasp') {
-      theater.triggerAudienceReaction(ev.type);
-    }
-  }
-  if (playedEventIds.size > 200) {
-    playedEventIds.clear();
-  }
-}
-
-// --- Управление Осветителем (клавиатура, мышь, колесо) ---
+// --- Управление ---
 
 window.addEventListener('keydown', (e) => {
-  if (!inGame || currentRole !== 'lighting') return;
+  if (!inMatch) return;
   if (document.activeElement?.tagName === 'INPUT') return;
-
-  const code = e.code;
-  keysDown.add(code);
-
-  if (code === 'Digit1') {
-    net.sendAction({ type: 'SPOT_COLOR', color: 'warm' });
-  } else if (code === 'Digit2') {
-    net.sendAction({ type: 'SPOT_COLOR', color: 'cold' });
-  } else if (code === 'Digit3') {
-    net.sendAction({ type: 'SPOT_COLOR', color: 'red' });
+  keys.add(e.code);
+  if (e.code === 'KeyE' || e.code === 'KeyF') {
+    queuedGadget = true;
+  }
+  if (e.code === 'Space') {
+    e.preventDefault();
+    queuedJump = true;
+  }
+  if (e.code === 'Escape' && net.isSolo()) {
+    net.togglePause();
   }
 });
 
 window.addEventListener('keyup', (e) => {
-  keysDown.delete(e.code);
+  keys.delete(e.code);
 });
 
-canvasContainer.addEventListener('pointermove', (e) => {
-  if (!inGame || currentRole !== 'lighting') return;
-  // Ведём прожектор за курсором при движении по сцене
-  const pt = theater.screenToStage(e.clientX, e.clientY);
-  if (!pt) return;
-  spotLocalX = clamp(pt.x, GAME_CONFIG.STAGE_X_MIN, GAME_CONFIG.STAGE_X_MAX);
-  spotLocalZ = clamp(pt.z, GAME_CONFIG.STAGE_Z_MIN, GAME_CONFIG.STAGE_Z_MAX);
-  net.sendAction({ type: 'SPOT_MOVE', x: spotLocalX, z: spotLocalZ });
+canvasContainer.addEventListener('pointerdown', (e) => {
+  if (!inMatch || e.button !== 0) return;
+  sound.unlock();
+  queuedGadget = true;
 });
 
-window.addEventListener(
-  'wheel',
-  (e) => {
-    if (!inGame || currentRole !== 'lighting') return;
-    if ((e.target as HTMLElement)?.closest('.hud-panel')) return;
-    spotLocalRadius = clamp(
-      spotLocalRadius + (e.deltaY > 0 ? -0.15 : 0.15),
-      GAME_CONFIG.SPOT_RADIUS_MIN,
-      GAME_CONFIG.SPOT_RADIUS_MAX,
-    );
-    net.sendAction({ type: 'SPOT_RADIUS', radius: spotLocalRadius });
-  },
-  { passive: true },
-);
+// --- Главный цикл 60 fps ---
 
-// --- Главный цикл рендера (60 fps) ---
+let lastTime = performance.now();
+function loop(now: number): void {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
 
-let lastFrame = performance.now();
-function animate(now: number): void {
-  requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastFrame) / 1000);
-  lastFrame = now;
+  if (inMatch && currentSnap?.phase === 'racing' && !currentSnap.paused) {
+    let throttle = 0;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) throttle += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) throttle -= 1;
 
-  if (inGame && currentRole === 'lighting') {
-    let dx = 0;
-    let dz = 0;
-    if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) dx -= 1;
-    if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) dx += 1;
-    if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) dz -= 1;
-    if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) dz += 1;
+    let steer = 0;
+    // Камера смотрит вдоль +Z, поэтому влево по экрану это +X, вправо это -X
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) steer += 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) steer -= 1;
 
-    if (dx !== 0 || dz !== 0) {
-      const len = Math.hypot(dx, dz);
-      spotLocalX = clamp(
-        spotLocalX + (dx / len) * GAME_CONFIG.SPOT_SPEED * dt,
-        GAME_CONFIG.STAGE_X_MIN,
-        GAME_CONFIG.STAGE_X_MAX,
-      );
-      spotLocalZ = clamp(
-        spotLocalZ + (dz / len) * GAME_CONFIG.SPOT_SPEED * dt,
-        GAME_CONFIG.STAGE_Z_MIN,
-        GAME_CONFIG.STAGE_Z_MAX,
-      );
-      net.sendAction({ type: 'SPOT_MOVE', x: spotLocalX, z: spotLocalZ });
-    }
-
-    if (keysDown.has('KeyQ') || keysDown.has('Minus')) {
-      spotLocalRadius = clamp(
-        spotLocalRadius - 1.5 * dt,
-        GAME_CONFIG.SPOT_RADIUS_MIN,
-        GAME_CONFIG.SPOT_RADIUS_MAX,
-      );
-      net.sendAction({ type: 'SPOT_RADIUS', radius: spotLocalRadius });
-    } else if (keysDown.has('KeyE') || keysDown.has('Equal')) {
-      spotLocalRadius = clamp(
-        spotLocalRadius + 1.5 * dt,
-        GAME_CONFIG.SPOT_RADIUS_MIN,
-        GAME_CONFIG.SPOT_RADIUS_MAX,
-      );
-      net.sendAction({ type: 'SPOT_RADIUS', radius: spotLocalRadius });
-    }
+    const input: PlayerInput = {
+      throttle,
+      steer,
+      useGadget: queuedGadget,
+      jump: queuedJump,
+      drift: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    };
+    queuedGadget = false;
+    queuedJump = false;
+    net.sendInput(input);
   }
 
-  theater.update(dt, currentSnapshot);
+  scene3d.update(dt, currentSnap, net.getMyId());
 }
 
-requestAnimationFrame(animate);
-
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
-}
+requestAnimationFrame(loop);

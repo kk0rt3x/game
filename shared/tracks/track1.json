@@ -1,0 +1,49 @@
+{
+  "id": "track1",
+  "name": "Альпийский склон",
+  "subtitle": "Солнечный спуск с трамплинами и валунами",
+  "biome": "alpine",
+  "length": 1100,
+  "halfWidth": 15,
+  "slope": 0.2,
+  "hasGuardrails": true,
+  "ramps": [
+    { "x": 0, "z": 160, "width": 10, "length": 18, "height": 4.2, "launchVy": 15 },
+    { "x": -6, "z": 410, "width": 9, "length": 18, "height": 4.5, "launchVy": 16 },
+    { "x": 6, "z": 660, "width": 9, "length": 20, "height": 5.0, "launchVy": 17 },
+    { "x": 0, "z": 910, "width": 12, "length": 22, "height": 5.5, "launchVy": 18 }
+  ],
+  "boostPads": [
+    { "x": -7, "z": 95, "width": 5, "length": 14 },
+    { "x": 7, "z": 95, "width": 5, "length": 14 },
+    { "x": 0, "z": 310, "width": 6, "length": 16 },
+    { "x": 8, "z": 540, "width": 5, "length": 16 },
+    { "x": -7, "z": 790, "width": 6, "length": 16 },
+    { "x": 0, "z": 1020, "width": 8, "length": 18 }
+  ],
+  "obstacles": [
+    { "id": "t1_o1", "kind": "boulder", "x": -4, "z": 240, "radius": 2.4 },
+    { "id": "t1_o2", "kind": "boulder", "x": 6, "z": 265, "radius": 2.6 },
+    { "id": "t1_o3", "kind": "barrel", "x": 0, "z": 360, "radius": 1.8 },
+    { "id": "t1_o4", "kind": "boulder", "x": 5, "z": 485, "radius": 2.8 },
+    { "id": "t1_o5", "kind": "sweeper", "x": 0, "z": 600, "radius": 2.1, "swingRange": 10, "swingSpeed": 1.6, "phase": 0 },
+    { "id": "t1_o6", "kind": "barrel", "x": -5, "z": 730, "radius": 1.9 },
+    { "id": "t1_o7", "kind": "boulder", "x": 4, "z": 845, "radius": 2.6 },
+    { "id": "t1_o8", "kind": "sweeper", "x": 0, "z": 980, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.0, "phase": 1.5 }
+  ],
+  "gaps": [],
+  "iceZones": [
+    { "zStart": 740, "zEnd": 830 }
+  ],
+  "crates": [
+    { "id": "t1_c1", "x": -5, "z": 70 },
+    { "id": "t1_c2", "x": 5, "z": 70 },
+    { "id": "t1_c3", "x": 0, "z": 215 },
+    { "id": "t1_c4", "x": -8, "z": 355 },
+    { "id": "t1_c5", "x": 8, "z": 355 },
+    { "id": "t1_c6", "x": 0, "z": 510 },
+    { "id": "t1_c7", "x": -6, "z": 695 },
+    { "id": "t1_c8", "x": 6, "z": 695 },
+    { "id": "t1_c9", "x": 0, "z": 875 }
+  ]
+}

@@ -1,77 +1,73 @@
-import { ROLE_INFO } from '../../shared/config.js';
-import type { GameSummary, RoleId } from '../../shared/types.js';
+import { UPGRADES, VEHICLES } from '../../shared/config.js';
+import type { GameSnapshot } from '../../shared/types.js';
 
 export interface ResultsHandlers {
   onRestart: () => void;
-  onBackToLobby: () => void;
+  onLobby: () => void;
 }
 
-// Экран итогов: 1–5 звёзд, лучший момент, главный провал, точность ролей
+// Экран итогов 5-раундового турнира
 export class ResultsUI {
   private root: HTMLDivElement;
   private handlers: ResultsHandlers;
+  private shown = false;
 
   constructor(parent: HTMLElement, handlers: ResultsHandlers) {
     this.handlers = handlers;
     this.root = document.createElement('div');
-    this.root.className = 'results-screen hidden';
+    this.root.className = 'overlay-screen hidden';
     parent.appendChild(this.root);
   }
 
-  public show(summary: GameSummary): void {
-    const starsHtml = Array.from({ length: 5 }, (_, i) =>
-      i < summary.stars ? '<span class="star lit">★</span>' : '<span class="star">★</span>',
-    ).join('');
+  public update(snap: GameSnapshot, myId: string): void {
+    if (snap.phase !== 'tournament_end') {
+      if (this.shown) this.hide();
+      return;
+    }
+    if (this.shown) return;
+    this.shown = true;
 
-    const roles: RoleId[] = ['stage_manager', 'lighting', 'props'];
+    const sorted = [...snap.racers].sort((a, b) => b.score - a.score || b.kills - a.kills);
+    const winner = sorted[0];
+
+    let title = `🏆 ПОБЕДИЛ ${winner.name}!`;
+    if (snap.mode === 'teams2v2') {
+      title =
+        snap.teamScores[0] === snap.teamScores[1]
+          ? '🤝 НИЧЬЯ КОМАНД!'
+          : snap.teamScores[0] > snap.teamScores[1]
+            ? `🏆 ПОБЕДИЛИ СИНИЕ (${snap.teamScores[0]} : ${snap.teamScores[1]})!`
+            : `🏆 ПОБЕДИЛИ КРАСНЫЕ (${snap.teamScores[1]} : ${snap.teamScores[0]})!`;
+    }
 
     this.root.innerHTML = `
-      <div class="results-card">
-        <div class="results-eyebrow">${summary.victory ? 'ЗАНАВЕС! АКТ ЗАВЕРШЁН' : 'ПРОВАЛ! ЗАЛ ОПУСТЕЛ'}</div>
-        <h2>${summary.victory ? 'Спектакль состоялся!' : 'Зрители покинули зал'}</h2>
-        <div class="results-stars">${starsHtml}</div>
-        <div class="results-faith">Итоговая вера зала: <strong>${summary.finalFaith} / 100</strong></div>
-
-        <div class="results-highlights">
-          <div class="highlight-box best">
-            <div class="highlight-label">✨ Лучший момент</div>
-            <div class="highlight-text">
-              ${
-                summary.bestMoment
-                  ? `${escapeHtml(summary.bestMoment.description)} <span>(+${summary.bestMoment.delta})</span>`
-                  : 'Ровная работа без ярких всплесков'
-              }
-            </div>
-          </div>
-          <div class="highlight-box worst">
-            <div class="highlight-label">💥 Главный провал</div>
-            <div class="highlight-text">
-              ${
-                summary.worstMoment
-                  ? `${escapeHtml(summary.worstMoment.description)} <span>(${summary.worstMoment.delta})</span>`
-                  : 'Ни одной серьёзной осечки!'
-              }
-            </div>
-          </div>
+      <div class="card results-card">
+        <div class="card-head">
+          <div class="eyebrow">ТУРНИР ЗАВЕРШЁН • 5 ТРАСС</div>
+          <h2>${esc(title)}</h2>
         </div>
 
-        <div class="results-roles">
-          ${roles
-            .map((r) => {
-              const st = summary.roleStats[r];
+        <div class="scoreboard">
+          ${sorted
+            .map((r, idx) => {
+              const v = VEHICLES[r.vehicle];
+              const mine = r.id === myId ? 'mine' : '';
+              const ups = r.upgrades.map((u) => UPGRADES[u].icon).join(' ');
               return `
-                <div class="role-stat">
-                  <div class="role-stat-name">${ROLE_INFO[r].name}</div>
-                  <div class="role-stat-acc">${st.accuracy}%</div>
-                  <div class="role-stat-sub">успешно: ${st.completed} • промахи: ${st.failed}</div>
+                <div class="score-row ${mine}">
+                  <span class="rank">#${idx + 1}</span>
+                  <span class="r-name">${v.emoji} ${esc(r.name)}</span>
+                  <span class="r-ups">${ups}</span>
+                  <span class="r-kills">💥 ${r.kills}</span>
+                  <span class="r-pts"><b>${r.score}</b> очк.</span>
                 </div>
               `;
             })
             .join('')}
         </div>
 
-        <div class="results-actions">
-          <button type="button" class="btn btn-primary btn-lg" id="btn-res-restart">Сыграть ещё раз</button>
+        <div class="results-btns">
+          <button type="button" class="btn btn-primary btn-xl" id="btn-res-again">🔥 ЕЩЁ ТУРНИР!</button>
           <button type="button" class="btn btn-secondary" id="btn-res-lobby">В лобби</button>
         </div>
       </div>
@@ -79,26 +75,22 @@ export class ResultsUI {
 
     this.root.classList.remove('hidden');
 
-    this.root.querySelector('#btn-res-restart')?.addEventListener('click', () => {
+    this.root.querySelector('#btn-res-again')?.addEventListener('click', () => {
       this.hide();
       this.handlers.onRestart();
     });
-
     this.root.querySelector('#btn-res-lobby')?.addEventListener('click', () => {
       this.hide();
-      this.handlers.onBackToLobby();
+      this.handlers.onLobby();
     });
   }
 
   public hide(): void {
+    this.shown = false;
     this.root.classList.add('hidden');
   }
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }

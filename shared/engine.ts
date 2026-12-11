@@ -1,899 +1,1116 @@
-import {
-  DOORS,
-  GAME_CONFIG,
-  LIGHT_COLORS,
-  PROP_ITEMS,
-  STAGE_MARKS,
-  type StageMarkId,
-} from './config.js';
+import { BOT_NAMES, GAME_CONFIG, GADGETS, UPGRADES, VEHICLES } from './config.js';
 import { SeededRng } from './rng.js';
+import {
+  findRampAt,
+  getBaseSlopeY,
+  getObstaclePos,
+  getSurfaceY,
+  isOnBoostPad,
+  isOnIce,
+} from './trackMath.js';
+import { getTrackByIndex } from './tracks/index.js';
 import type {
-  ActDef,
-  ActiveChaosState,
-  ActiveCueState,
-  ActorId,
-  ActorState,
-  AudienceEvent,
-  AudienceReactionType,
-  DoorId,
+  CrateLiveState,
+  DraftChoiceState,
+  GadgetId,
+  GameEvent,
+  GameEventType,
+  GameMode,
   GameSnapshot,
-  GameSummary,
-  MomentLogEntry,
-  PlayerAction,
-  PropDelivery,
-  PropId,
-  RadioMessage,
-  RoleId,
-  RoleStats,
-  SpotlightState,
-  UpcomingScriptItem,
+  HarpoonBeamState,
+  KillFeedEntry,
+  LaserStrikeState,
+  MatchPhase,
+  MineState,
+  PartSlot,
+  PlayerInput,
+  ProjectileState,
+  RacerState,
+  TeamId,
+  TrackDef,
+  UpgradeId,
+  VehicleTypeId,
 } from './types.js';
 
-interface ScheduledChaos {
+const ALL_UPGRADES: UpgradeId[] = [
+  'ram_plow',
+  'glider_wings',
+  'turbo_jet',
+  'steel_cage',
+  'spring_wheels',
+  'magnet_crate',
+  'spike_bumpers',
+  'double_boost',
+];
+const ALL_VEHICLES: VehicleTypeId[] = ['bathtub', 'sofa', 'cart', 'coffin'];
+const ALL_PARTS: PartSlot[] = ['roof', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'];
+const PLAYER_COLORS = [
+  '#ff5252',
+  '#38b6ff',
+  '#ffd15c',
+  '#52e07a',
+  '#c77dff',
+  '#ff8c42',
+  '#00e5c3',
+  '#ff6eb4',
+];
+
+export interface RacerSetup {
   id: string;
-  sceneIndex: number;
-  triggerTime: number;
-  type: 'ACTOR_FORGOT' | 'PROP_LOST' | 'ACTOR_IMPROV';
-  actor?: ActorId;
-  prop?: PropId;
-  improvMark?: StageMarkId;
-  triggered: boolean;
+  name: string;
+  vehicle: VehicleTypeId;
+  isBot: boolean;
+  team?: TeamId | null;
 }
 
-export class GameEngine {
-  private act: ActDef;
+export class DownhillEngine {
   private rng: SeededRng;
+  private mode: GameMode;
+  private phase: MatchPhase = 'countdown';
+  private paused = false;
+  private roundIndex = 0;
+  private totalRounds: number = GAME_CONFIG.TOTAL_ROUNDS;
+  private track: TrackDef;
 
-  private phase: GameSnapshot['phase'] = 'waiting_go';
-  private actTime = 0;
-  private totalActDuration = 0;
-  private sceneIndex = 0;
-  private sceneTime = 0;
-  private waitingGoTimer = 0;
-  private lastCoughTimer = 0;
+  private phaseTimer: number = GAME_CONFIG.COUNTDOWN_SEC;
+  private raceTime = 0;
+  private simTime = 0;
+  private firstFinishTime: number | null = null;
+  private finishCounter = 0;
+  private lastCountdownInt = 4;
 
-  private faith: number = GAME_CONFIG.FAITH_START;
-  private actors!: Record<ActorId, ActorState>;
-  private spotlight: SpotlightState = {
-    x: 0,
-    z: 0.2,
-    radius: GAME_CONFIG.SPOT_RADIUS_DEFAULT,
-    color: 'warm',
-    onTarget: false,
-  };
+  private racers: RacerState[] = [];
+  private inputs = new Map<string, PlayerInput>();
+  private crates: CrateLiveState[] = [];
+  private projectiles: ProjectileState[] = [];
+  private mines: MineState[] = [];
+  private lasers: LaserStrikeState[] = [];
+  private harpoons: HarpoonBeamState[] = [];
+  private draftChoices: DraftChoiceState[] = [];
+  private teamScores: [number, number] = [0, 0];
 
-  private triggeredBeats = new Set<string>();
-  private triggeredCues = new Set<string>();
-  private activeCues: ActiveCueState[] = [];
-  private scheduledChaos: ScheduledChaos[] = [];
-  private activeChaos: ActiveChaosState[] = [];
+  private events: GameEvent[] = [];
+  private feed: KillFeedEntry[] = [];
+  private nextId = 1;
 
-  private lostProps = new Set<PropId>();
-  private spareSearchProp: PropId | null = null;
-  private spareSearchHolding = false;
-  private spareSearchProgress = 0;
-  private deliveries: PropDelivery[] = [];
-  private doorAnim: Record<DoorId, number> = { left: 0, right: 0 };
-
-  private prompterCooldown = 0;
-  private improvClearTimer: Record<ActorId, number> = { actorA: 0, actorB: 0 };
-
-  private radio: RadioMessage[] = [];
-  private nextRadioId = 1;
-  private recentEvents: AudienceEvent[] = [];
-  private nextEventId = 1;
-  private moments: MomentLogEntry[] = [];
-
-  private roleCounters: Record<RoleId, { completed: number; failed: number }> = {
-    stage_manager: { completed: 0, failed: 0 },
-    lighting: { completed: 0, failed: 0 },
-    props: { completed: 0, failed: 0 },
-  };
-
-  private summary: GameSummary | null = null;
-
-  constructor(act: ActDef, seed = Date.now()) {
-    this.act = act;
+  constructor(setups: RacerSetup[], mode: GameMode = 'ffa', seed = Date.now()) {
     this.rng = new SeededRng(seed);
-    this.totalActDuration = act.scenes.reduce((sum, s) => sum + s.duration, 0);
-    this.initActors();
-    this.initChaosSchedule();
-    this.pushRadio('Система', 'system', `Спектакль «${act.title}». Помреж, жми «ПОШЁЛ»!`, true);
-  }
+    this.mode = mode;
+    this.track = getTrackByIndex(0);
 
-  private initActors(): void {
-    const map = {} as Record<ActorId, ActorState>;
-    for (const def of this.act.actors) {
-      const mark = STAGE_MARKS[def.startMark];
-      map[def.id] = {
-        id: def.id,
-        name: def.name,
-        costumeHex: def.costumeHex,
-        x: mark.x,
-        z: mark.z,
-        targetX: mark.x,
-        targetZ: mark.z,
-        targetMark: def.startMark,
-        line: null,
-        lineTimer: 0,
-        heldProp: null,
-        heldPropFunny: false,
-        heldPropTimer: 0,
-        forgotText: false,
-        improvActive: false,
-      };
-    }
-    this.actors = map;
-  }
+    setups.forEach((s, idx) => {
+      const v = VEHICLES[s.vehicle];
+      const team: TeamId | null =
+        mode === 'teams2v2' ? (s.team ?? ((idx % 2) as TeamId)) : null;
+      const colorHex =
+        team === 0 ? '#38b6ff' : team === 1 ? '#ff5252' : PLAYER_COLORS[idx % PLAYER_COLORS.length];
 
-  private initChaosSchedule(): void {
-    this.scheduledChaos = [];
-    this.act.scenes.forEach((scene, sceneIndex) => {
-      for (const ch of scene.chaos) {
-        const jitter = ch.jitter ? this.rng.range(-ch.jitter, ch.jitter) : 0;
-        const triggerTime = Math.max(4, Math.min(scene.duration - 6, ch.time + jitter));
-        this.scheduledChaos.push({
-          id: ch.id,
-          sceneIndex,
-          triggerTime,
-          type: ch.type,
-          actor: ch.actor,
-          prop: ch.prop,
-          improvMark: ch.improvMark,
-          triggered: false,
-        });
-      }
+      this.racers.push({
+        id: s.id,
+        name: s.name,
+        isBot: s.isBot,
+        team,
+        vehicle: s.vehicle,
+        colorHex,
+        x: 0,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        yaw: 0,
+        pitch: 0,
+        roll: 0,
+        grounded: true,
+        hp: Math.round(GAME_CONFIG.MAX_HP * v.hpMult),
+        maxHp: Math.round(GAME_CONFIG.MAX_HP * v.hpMult),
+        brokenParts: [],
+        respawnTimer: 0,
+        invulnTimer: 0,
+        boostTimer: 0,
+        nitroTimer: 0,
+        stunTimer: 0,
+        autoBoostTimer: 0,
+        gadget: null,
+        upgrades: [],
+        place: idx + 1,
+        finished: false,
+        finishTime: null,
+        finishOrder: null,
+        score: 0,
+        kills: 0,
+      });
     });
+
+    this.setupRound(0);
   }
 
-  public getAct(): ActDef {
-    return this.act;
+  public static createSoloSetups(
+    playerName: string,
+    vehicle: VehicleTypeId,
+    mode: GameMode,
+    botCount: number,
+    seed = Date.now(),
+  ): RacerSetup[] {
+    const rng = new SeededRng(seed);
+    const totalBots =
+      mode === 'duel' ? 1 : mode === 'teams2v2' ? 3 : Math.max(1, Math.min(7, botCount));
+    const names = rng.shuffle(BOT_NAMES);
+    const setups: RacerSetup[] = [
+      {
+        id: 'player1',
+        name: playerName.trim() || 'Игрок',
+        vehicle,
+        isBot: false,
+        team: mode === 'teams2v2' ? 0 : null,
+      },
+    ];
+    for (let i = 0; i < totalBots; i++) {
+      setups.push({
+        id: `bot_${i + 1}`,
+        name: names[i % names.length],
+        vehicle: ALL_VEHICLES[Math.floor(rng.next() * ALL_VEHICLES.length)],
+        isBot: true,
+        team: mode === 'teams2v2' ? (((i + 1) % 2) as TeamId) : null,
+      });
+    }
+    return setups;
+  }
+
+  private setupRound(roundIdx: number): void {
+    this.roundIndex = roundIdx;
+    this.track = getTrackByIndex(roundIdx);
+    this.phase = 'countdown';
+    this.phaseTimer = GAME_CONFIG.COUNTDOWN_SEC;
+    this.lastCountdownInt = 4;
+    this.raceTime = 0;
+    this.firstFinishTime = null;
+    this.finishCounter = 0;
+    this.projectiles = [];
+    this.mines = [];
+    this.lasers = [];
+    this.harpoons = [];
+    this.draftChoices = [];
+
+    // Расставляем ящики с гаджетами
+    this.crates = this.track.crates.map((c) => ({
+      id: c.id,
+      x: c.x,
+      y: getBaseSlopeY(this.track, c.z) + 1.2,
+      z: c.z,
+      respawnTimer: 0,
+    }));
+
+    // Расставляем машины на стартовой решётке (отстающие в общем зачёте чуть впереди)
+    const ordered = [...this.racers].sort((a, b) => a.score - b.score);
+    const cols = Math.min(4, ordered.length);
+    ordered.forEach((r, i) => {
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const spacingX = 4.6;
+      const startX = (col - (cols - 1) / 2) * spacingX;
+      const startZ = 8 - row * 5.2;
+      const vDef = VEHICLES[r.vehicle];
+      const hpMult = r.upgrades.includes('steel_cage') ? 1.45 : 1.0;
+
+      r.x = startX;
+      r.z = startZ;
+      r.y = getBaseSlopeY(this.track, startZ);
+      r.vx = 0;
+      r.vy = 0;
+      r.vz = 0;
+      r.yaw = 0;
+      r.pitch = -Math.atan(this.track.slope);
+      r.roll = 0;
+      r.grounded = true;
+      r.maxHp = Math.round(GAME_CONFIG.MAX_HP * vDef.hpMult * hpMult);
+      r.hp = r.maxHp;
+      r.brokenParts = [];
+      r.respawnTimer = 0;
+      r.invulnTimer = 1.5;
+      r.boostTimer = 0;
+      r.nitroTimer = 0;
+      r.stunTimer = 0;
+      r.autoBoostTimer = 0;
+      r.gadget = null;
+      r.finished = false;
+      r.finishTime = null;
+      r.finishOrder = null;
+    });
+
+    this.pushFeed(`Раунд ${roundIdx + 1}/${this.totalRounds}: ${this.track.name}!`, 'info');
+  }
+
+  public getTrack(): TrackDef {
+    return this.track;
+  }
+
+  public getRacers(): readonly RacerState[] {
+    return this.racers;
   }
 
   public isFinished(): boolean {
-    return this.phase === 'finished';
+    return this.phase === 'tournament_end';
   }
 
-  // Применить действие от игрока или бота
-  public applyAction(role: RoleId, senderName: string, action: PlayerAction): void {
-    if (this.phase === 'finished') return;
+  public isPaused(): boolean {
+    return this.paused;
+  }
 
-    switch (action.type) {
-      case 'SPOT_MOVE': {
-        if (role !== 'lighting') return;
-        this.spotlight.x = clamp(action.x, GAME_CONFIG.STAGE_X_MIN, GAME_CONFIG.STAGE_X_MAX);
-        this.spotlight.z = clamp(action.z, GAME_CONFIG.STAGE_Z_MIN, GAME_CONFIG.STAGE_Z_MAX);
-        break;
-      }
-      case 'SPOT_RADIUS': {
-        if (role !== 'lighting') return;
-        this.spotlight.radius = clamp(
-          action.radius,
-          GAME_CONFIG.SPOT_RADIUS_MIN,
-          GAME_CONFIG.SPOT_RADIUS_MAX,
-        );
-        break;
-      }
-      case 'SPOT_COLOR': {
-        if (role !== 'lighting') return;
-        this.spotlight.color = action.color;
-        break;
-      }
-      case 'PROP_DELIVER': {
-        if (role !== 'props') return;
-        if (this.lostProps.has(action.prop)) {
-          this.pushRadio('Система', 'system', `${PROP_ITEMS[action.prop].name} пропал! Достань запасной из ящика.`);
-          return;
-        }
-        // Не дублируем одинаковую доставку в полёте
-        if (this.deliveries.some((d) => d.prop === action.prop && d.door === action.door)) {
-          return;
-        }
-        this.deliveries.push({
-          prop: action.prop,
-          door: action.door,
-          remainingSec: GAME_CONFIG.PROP_DELIVERY_SEC,
-          totalSec: GAME_CONFIG.PROP_DELIVERY_SEC,
-        });
-        this.doorAnim[action.door] = 1.0;
-        this.emitEvent('door', 0.65);
-        break;
-      }
-      case 'PROP_SPARE_HOLD': {
-        if (role !== 'props') return;
-        if (!action.holding || !action.prop || !this.lostProps.has(action.prop)) {
-          this.spareSearchHolding = false;
-          this.spareSearchProp = null;
-          this.spareSearchProgress = 0;
-        } else {
-          if (this.spareSearchProp !== action.prop) {
-            this.spareSearchProp = action.prop;
-            this.spareSearchProgress = 0;
-          }
-          this.spareSearchHolding = true;
-        }
-        break;
-      }
-      case 'SM_GO': {
-        if (role !== 'stage_manager') return;
-        if (this.phase === 'waiting_go') {
-          this.startCurrentScene();
-        }
-        break;
-      }
-      case 'SM_PROMPTER': {
-        if (role !== 'stage_manager') return;
-        if (this.prompterCooldown > 0) return;
-        const forgotIdx = this.activeChaos.findIndex((c) => c.type === 'ACTOR_FORGOT');
-        if (forgotIdx >= 0) {
-          const ch = this.activeChaos[forgotIdx];
-          this.activeChaos.splice(forgotIdx, 1);
-          if (ch.actor && this.actors[ch.actor]) {
-            this.actors[ch.actor].forgotText = false;
-            this.actors[ch.actor].line = 'Ах, да! Продолжаем!';
-            this.actors[ch.actor].lineTimer = 2.5;
-          }
-          this.prompterCooldown = GAME_CONFIG.PROMPTER_COOLDOWN_SEC;
-          this.roleCounters.stage_manager.completed++;
-          this.adjustFaith(2, 'Суфлёр спас паузу на сцене!', 'stage_manager');
-          this.emitEvent('applause', 0.35);
-          this.pushRadio(senderName, 'stage_manager', 'Подсказал реплику — играем дальше!');
-        }
-        break;
-      }
-      case 'SM_SKIP_CUE': {
-        if (role !== 'stage_manager') return;
-        const active = this.activeCues.find((c) => c.status === 'active');
-        if (active) {
-          active.status = 'skipped';
-          this.roleCounters.stage_manager.failed++;
-          this.adjustFaith(
-            -GAME_CONFIG.CUE_SKIP_PENALTY,
-            `Пропущен cue: ${active.label}`,
-            'stage_manager',
-          );
-          this.emitEvent('cough', 0.5);
-          this.pushRadio(senderName, 'stage_manager', `Пропускаем: ${active.label}`);
-        }
-        break;
-      }
-      case 'RADIO_MSG': {
-        const clean = action.text.trim().slice(0, 120);
-        if (!clean) return;
-        this.pushRadio(senderName, role, clean, action.urgent);
-        this.emitEvent('radio', 0.4);
-        break;
-      }
+  public setPaused(p: boolean): void {
+    this.paused = p;
+  }
+
+  public setInput(racerId: string, input: PlayerInput): void {
+    this.inputs.set(racerId, {
+      throttle: clamp(input.throttle, -1, 1),
+      steer: clamp(input.steer, -1, 1),
+      useGadget: Boolean(input.useGadget),
+      jump: Boolean(input.jump),
+      drift: Boolean(input.drift),
+    });
+  }
+
+  public pickUpgrade(racerId: string, upgrade: UpgradeId): void {
+    if (this.phase !== 'draft') return;
+    const choice = this.draftChoices.find((d) => d.racerId === racerId);
+    if (!choice || choice.picked) return;
+    if (!choice.options.includes(upgrade)) return;
+
+    const racer = this.racers.find((r) => r.id === racerId);
+    if (!racer) return;
+
+    choice.picked = upgrade;
+    if (!racer.upgrades.includes(upgrade)) {
+      racer.upgrades.push(upgrade);
     }
+    this.emitEvent('draft_pick', racer.x, racer.y, racer.z, racer.id, undefined, UPGRADES[upgrade].name);
   }
 
-  private startCurrentScene(): void {
-    const scene = this.act.scenes[this.sceneIndex];
-    const wasLate = this.waitingGoTimer > GAME_CONFIG.SCENE_GO_GRACE_SEC;
-    this.phase = 'playing';
-    this.sceneTime = 0;
-    this.waitingGoTimer = 0;
-    this.triggeredBeats.clear();
-    this.triggeredCues.clear();
-    this.activeCues = [];
-
-    if (!wasLate) {
-      this.roleCounters.stage_manager.completed++;
-    } else {
-      this.roleCounters.stage_manager.failed++;
-    }
-
-    this.emitEvent('gong', 0.9, scene.title);
-    this.pushRadio(
-      'Система',
-      'system',
-      `Началась ${scene.title} (${scene.tone === 'comedy' ? 'Комедия' : 'Трагедия'})`,
-    );
-  }
-
-  // Основной тик симуляции
   public tick(dt: number): void {
-    if (this.phase === 'finished') return;
+    if (this.paused || this.phase === 'tournament_end') return;
 
-    // Очищаем старые звуковые события (держим ~0.6 с чтобы клиент/сеть точно поймали)
-    const now = this.actTime;
-    this.recentEvents = this.recentEvents.filter((e) => now - e.time < 0.6);
+    this.simTime += dt;
+    this.events = this.events.filter((e) => this.simTime - e.time < 0.7);
+    this.feed = this.feed.filter((f) => this.simTime - f.time < 6.0);
 
-    // Анимация дверей
-    this.doorAnim.left = Math.max(0, this.doorAnim.left - dt * 1.4);
-    this.doorAnim.right = Math.max(0, this.doorAnim.right - dt * 1.4);
-
-    // Кулдаун суфлёра
-    if (this.prompterCooldown > 0) {
-      this.prompterCooldown = Math.max(0, this.prompterCooldown - dt);
-    }
-
-    // Движение актёров и таймеры реплик/реквизита
-    this.updateActors(dt);
-
-    // Поиск запасного реквизита в ящике (зажатие 3 с)
-    this.updateSpareSearch(dt);
-
-    // Доставка реквизита через двери
-    this.updateDeliveries(dt);
-
-    if (this.phase === 'waiting_go') {
-      this.actTime += dt;
-      this.waitingGoTimer += dt;
-      if (this.waitingGoTimer > GAME_CONFIG.SCENE_GO_GRACE_SEC) {
-        this.faith = clamp(
-          this.faith - GAME_CONFIG.SCENE_GO_LATE_PENALTY_PER_SEC * dt,
-          GAME_CONFIG.FAITH_MIN,
-          GAME_CONFIG.FAITH_MAX,
-        );
-        this.lastCoughTimer += dt;
-        if (this.lastCoughTimer >= 3.2) {
-          this.lastCoughTimer = 0;
-          this.emitEvent('cough', 0.65);
-          this.actors.actorA.line = '...кхм, помреж, мы начинаем?';
-          this.actors.actorA.lineTimer = 2.4;
-        }
+    if (this.phase === 'countdown') {
+      this.phaseTimer -= dt;
+      const curInt = Math.ceil(this.phaseTimer);
+      if (curInt < this.lastCountdownInt && curInt > 0) {
+        this.lastCountdownInt = curInt;
+        this.emitEvent('countdown', 0, 0, 0, undefined, undefined, String(curInt));
       }
-      this.checkFailure();
+      if (this.phaseTimer <= 0) {
+        this.phase = 'racing';
+        this.phaseTimer = GAME_CONFIG.ROUND_TIME_LIMIT_SEC;
+        this.emitEvent('go', 0, 0, 0, undefined, undefined, 'ПОГНАЛИ!');
+      }
       return;
     }
 
-    // Фаза playing
-    this.actTime += dt;
-    const scene = this.act.scenes[this.sceneIndex];
-
-    // Плавный дрейф веры зала к 50
-    const driftDir = Math.sign(GAME_CONFIG.FAITH_DRIFT_TARGET - this.faith);
-    if (Math.abs(GAME_CONFIG.FAITH_DRIFT_TARGET - this.faith) > 0.05) {
-      this.faith += driftDir * GAME_CONFIG.FAITH_DRIFT_RATE * dt;
-    }
-
-    // Проверяем активный хаос ACTOR_FORGOT — он ставит таймлайн сцены на паузу
-    const hasForgot = this.activeChaos.some((c) => c.type === 'ACTOR_FORGOT');
-    if (hasForgot) {
-      this.faith = clamp(
-        this.faith - GAME_CONFIG.ACTOR_FORGOT_PENALTY_PER_SEC * dt,
-        GAME_CONFIG.FAITH_MIN,
-        GAME_CONFIG.FAITH_MAX,
-      );
-      this.lastCoughTimer += dt;
-      if (this.lastCoughTimer >= 3.5) {
-        this.lastCoughTimer = 0;
-        this.emitEvent('cough', 0.6);
+    if (this.phase === 'racing') {
+      const subDt = dt / GAME_CONFIG.SIM_SUBSTEPS;
+      for (let s = 0; s < GAME_CONFIG.SIM_SUBSTEPS; s++) {
+        this.stepPhysics(subDt);
       }
-    } else {
-      this.sceneTime += dt;
-      this.processBeats(scene);
-      this.processCues(scene, dt);
-      this.processChaosSchedule();
-    }
-
-    // Проверяем провал по вере зала
-    if (this.checkFailure()) return;
-
-    // Проверяем завершение сцены
-    const hasActiveCues = this.activeCues.some((c) => c.status === 'active');
-    if (this.sceneTime >= scene.duration && (!hasActiveCues || this.sceneTime >= scene.duration + 3)) {
-      // Закрываем оставшиеся cue если были
-      for (const cue of this.activeCues) {
-        if (cue.status === 'active') {
-          this.failCue(cue);
-        }
-      }
-      this.activeCues = [];
-
-      if (this.sceneIndex + 1 < this.act.scenes.length) {
-        this.sceneIndex++;
-        this.sceneTime = 0;
-        this.phase = 'waiting_go';
-        this.waitingGoTimer = 0;
-        this.emitEvent('applause', 0.7, 'Конец сцены');
-        this.pushRadio(
-          'Система',
-          'system',
-          `Сцена завершена! Помреж, жми «ПОШЁЛ» для «${this.act.scenes[this.sceneIndex].title}».`,
-          true,
-        );
-      } else {
-        this.finishGame(true);
-      }
-    }
-  }
-
-  private updateActors(dt: number): void {
-    for (const id of ['actorA', 'actorB'] as ActorId[]) {
-      const a = this.actors[id];
-      if (!a.forgotText) {
-        const dx = a.targetX - a.x;
-        const dz = a.targetZ - a.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 0.04) {
-          const step = Math.min(dist, GAME_CONFIG.ACTOR_MOVE_SPEED * dt);
-          a.x += (dx / dist) * step;
-          a.z += (dz / dist) * step;
-        }
-      }
-
-      if (a.lineTimer > 0) {
-        a.lineTimer -= dt;
-        if (a.lineTimer <= 0 && !a.forgotText) {
-          a.line = null;
-        }
-      }
-
-      if (a.heldPropTimer > 0) {
-        a.heldPropTimer -= dt;
-        if (a.heldPropTimer <= 0) {
-          a.heldProp = null;
-          a.heldPropFunny = false;
-        }
-      }
-
-      if (this.improvClearTimer[id] > 0) {
-        this.improvClearTimer[id] -= dt;
-        if (this.improvClearTimer[id] <= 0) {
-          a.improvActive = false;
-          this.activeChaos = this.activeChaos.filter(
-            (c) => !(c.type === 'ACTOR_IMPROV' && c.actor === id),
-          );
-        }
-      }
-    }
-  }
-
-  private updateSpareSearch(dt: number): void {
-    if (!this.spareSearchHolding || !this.spareSearchProp) return;
-    if (!this.lostProps.has(this.spareSearchProp)) {
-      this.spareSearchHolding = false;
-      this.spareSearchProp = null;
-      this.spareSearchProgress = 0;
-      return;
-    }
-    this.spareSearchProgress += dt / GAME_CONFIG.PROP_SPARE_HOLD_SEC;
-    if (this.spareSearchProgress >= 1) {
-      const recovered = this.spareSearchProp;
-      this.lostProps.delete(recovered);
-      this.activeChaos = this.activeChaos.filter(
-        (c) => !(c.type === 'PROP_LOST' && c.prop === recovered),
-      );
-      this.spareSearchHolding = false;
-      this.spareSearchProp = null;
-      this.spareSearchProgress = 0;
-      this.emitEvent('knock', 0.7);
-      this.pushRadio(
-        'Система',
-        'system',
-        `Запасной реквизит найден: ${PROP_ITEMS[recovered].name} снова на стеллаже!`,
-      );
-    }
-  }
-
-  private updateDeliveries(dt: number): void {
-    const arrived: PropDelivery[] = [];
-    this.deliveries = this.deliveries.filter((d) => {
-      d.remainingSec -= dt;
-      if (d.remainingSec <= 0) {
-        arrived.push(d);
-        return false;
-      }
-      return true;
-    });
-
-    for (const del of arrived) {
-      this.resolvePropDelivery(del);
-    }
-  }
-
-  private resolvePropDelivery(del: PropDelivery): void {
-    const scene = this.act.scenes[this.sceneIndex];
-    const propCue = this.activeCues.find((c) => c.status === 'active' && c.type === 'PROP');
-    const propName = PROP_ITEMS[del.prop].name;
-    const doorName = DOORS[del.door].name;
-
-    if (propCue && propCue.prop === del.prop && propCue.door === del.door) {
-      // Идеальная подача!
-      propCue.status = 'done';
-      this.roleCounters.props.completed++;
-      const recipient = propCue.recipient ?? 'actorA';
-      this.actors[recipient].heldProp = del.prop;
-      this.actors[recipient].heldPropFunny = false;
-      this.actors[recipient].heldPropTimer = 8;
-      this.adjustFaith(propCue.reward, `Точно подан реквизит: ${propName} (${doorName})`, 'props');
-      this.emitEvent('applause', 0.65);
+      this.updatePlaces();
+      this.checkRoundEnd(dt);
       return;
     }
 
-    // Неверный предмет, неверная дверь или подача не вовремя -> смешной эффект!
-    const recipient = propCue?.recipient ?? (del.door === 'left' ? 'actorA' : 'actorB');
-    const actor = this.actors[recipient];
-    actor.heldProp = del.prop;
-    actor.heldPropFunny = true;
-    actor.heldPropTimer = 7;
-
-    const expectedName = propCue?.prop ? PROP_ITEMS[propCue.prop].name : null;
-    if (expectedName) {
-      actor.line = `Э-э... это ${propName.toLowerCase()} вместо ${expectedName.toLowerCase()}?!`;
-    } else {
-      actor.line = `Откуда здесь ${propName.toLowerCase()}?!`;
-    }
-    actor.lineTimer = 4;
-
-    if (scene.tone === 'comedy') {
-      // В комедии нелепый реквизит вызывает восторг и хохот зала!
-      if (propCue) {
-        propCue.status = 'done';
-      }
-      this.roleCounters.props.completed++;
-      this.adjustFaith(
-        GAME_CONFIG.COMEDY_BLUNDER_BONUS,
-        `Комедийный хит! ${actor.name} вышел с «${propName}» — зал в восторге!`,
-        'props',
-      );
-      this.emitEvent('laugh', 0.95);
-      this.emitEvent('applause', 0.7);
-    } else {
-      // В трагедии это провал
-      if (propCue) {
-        propCue.status = 'failed';
-      }
-      this.roleCounters.props.failed++;
-      this.adjustFaith(
-        -GAME_CONFIG.TRAGEDY_BLUNDER_PENALTY,
-        `Конфуз в трагедии: ${actor.name} получил «${propName}» в ${doorName.toLowerCase()}`,
-        'props',
-      );
-      this.emitEvent('gasp', 0.85);
-    }
-  }
-
-  private processBeats(scene: ActDef['scenes'][number]): void {
-    for (const beat of scene.beats) {
-      if (this.triggeredBeats.has(beat.id)) continue;
-      if (this.sceneTime >= beat.time) {
-        this.triggeredBeats.add(beat.id);
-        const actor = this.actors[beat.actor];
-        if (!actor) continue;
-        if (beat.mark && !actor.improvActive) {
-          const pos = STAGE_MARKS[beat.mark];
-          actor.targetX = pos.x;
-          actor.targetZ = pos.z;
-          actor.targetMark = beat.mark;
-        }
-        if (beat.line) {
-          actor.line = beat.line;
-          actor.lineTimer = beat.lineDuration ?? 4.5;
+    if (this.phase === 'round_end') {
+      this.phaseTimer -= dt;
+      if (this.phaseTimer <= 0) {
+        if (this.roundIndex + 1 < this.totalRounds) {
+          this.startDraftPhase();
+        } else {
+          this.phase = 'tournament_end';
         }
       }
-    }
-  }
-
-  private processCues(scene: ActDef['scenes'][number], dt: number): void {
-    // Активируем наступившие cue
-    for (const cue of scene.cues) {
-      if (this.triggeredCues.has(cue.id)) continue;
-      if (this.sceneTime >= cue.time) {
-        this.triggeredCues.add(cue.id);
-        const windowSec =
-          cue.type === 'PROP'
-            ? GAME_CONFIG.PROP_CUE_WINDOW_SEC
-            : (cue.window ?? 10);
-        this.activeCues.push({
-          id: cue.id,
-          type: cue.type,
-          label: cue.label,
-          sceneIndex: this.sceneIndex,
-          startTime: this.sceneTime,
-          deadline: this.sceneTime + windowSec,
-          targetActor: cue.targetActor,
-          color: cue.color,
-          requiredHoldSec: cue.duration ?? 4,
-          heldSec: 0,
-          prop: cue.prop,
-          door: cue.door,
-          recipient: cue.recipient,
-          reward: cue.reward ?? 5,
-          penalty: cue.penalty ?? 7,
-          status: 'active',
-        });
-      }
+      return;
     }
 
-    // Обновляем активные cue
-    this.spotlight.onTarget = false;
-    for (const cue of this.activeCues) {
-      if (cue.status !== 'active') continue;
-
-      if (cue.type === 'LIGHT' && cue.targetActor && cue.color) {
-        const actor = this.actors[cue.targetActor];
-        const dist = Math.hypot(actor.x - this.spotlight.x, actor.z - this.spotlight.z);
-        const hit =
-          dist <= this.spotlight.radius + GAME_CONFIG.SPOT_HIT_PADDING &&
-          this.spotlight.color === cue.color;
-
-        if (hit) {
-          this.spotlight.onTarget = true;
-          cue.heldSec += dt;
-          if (cue.heldSec >= (cue.requiredHoldSec ?? 4)) {
-            cue.status = 'done';
-            this.roleCounters.lighting.completed++;
-            this.adjustFaith(cue.reward, `Идеальный свет: ${cue.label}`, 'lighting');
-            this.emitEvent('applause', 0.55);
-            continue;
+    if (this.phase === 'draft') {
+      this.phaseTimer -= dt;
+      // Боты выбирают апгрейд через ~1.5 с
+      if (this.phaseTimer < GAME_CONFIG.DRAFT_TIME_SEC - 1.4) {
+        for (const d of this.draftChoices) {
+          if (d.picked) continue;
+          const racer = this.racers.find((r) => r.id === d.racerId);
+          if (racer?.isBot && d.options.length > 0) {
+            this.pickUpgrade(racer.id, this.rng.pick(d.options));
           }
         }
       }
-
-      // Проверка дедлайна (для PROP даём небольшой запас, если предмет уже в полёте)
-      const deliveryInFlight =
-        cue.type === 'PROP' &&
-        this.deliveries.some((d) => d.prop === cue.prop && d.door === cue.door);
-
-      if (this.sceneTime >= cue.deadline && !deliveryInFlight) {
-        this.failCue(cue);
-      }
-    }
-
-    // Убираем завершённые cue старше 3 секунд
-    this.activeCues = this.activeCues.filter(
-      (c) => c.status === 'active' || this.sceneTime - c.deadline < 3,
-    );
-  }
-
-  private failCue(cue: ActiveCueState): void {
-    cue.status = 'failed';
-    const role: RoleId = cue.type === 'LIGHT' ? 'lighting' : 'props';
-    this.roleCounters[role].failed++;
-    this.adjustFaith(-cue.penalty, `Сорван cue: ${cue.label}`, role);
-    this.emitEvent('cough', 0.7);
-  }
-
-  private processChaosSchedule(): void {
-    for (const ch of this.scheduledChaos) {
-      if (ch.triggered || ch.sceneIndex !== this.sceneIndex) continue;
-      if (this.sceneTime >= ch.triggerTime) {
-        ch.triggered = true;
-        this.triggerChaos(ch);
+      const allPicked = this.draftChoices.every((d) => d.picked !== null);
+      if (allPicked || this.phaseTimer <= 0) {
+        // Автовыбор тем, кто не успел
+        for (const d of this.draftChoices) {
+          if (!d.picked && d.options.length > 0) {
+            this.pickUpgrade(d.racerId, d.options[0]);
+          }
+        }
+        this.setupRound(this.roundIndex + 1);
       }
     }
   }
 
-  private triggerChaos(ch: ScheduledChaos): void {
-    if (ch.type === 'ACTOR_FORGOT' && ch.actor) {
-      const actor = this.actors[ch.actor];
-      actor.forgotText = true;
-      actor.line = 'Э-э... забыл текст! (Помреж, жми «Суфлёр»!)';
-      actor.lineTimer = 99;
-      this.activeChaos.push({
-        id: ch.id,
-        type: 'ACTOR_FORGOT',
-        actor: ch.actor,
-        message: `${actor.name} забыл текст! Нужен «Суфлёр»`,
-      });
-      this.emitEvent('gasp', 0.65);
-      this.pushRadio('Хаос', 'system', `⚠ ${actor.name} забыл реплику! Помреж, суфлируй!`, true);
-    } else if (ch.type === 'PROP_LOST' && ch.prop) {
-      this.lostProps.add(ch.prop);
-      const name = PROP_ITEMS[ch.prop].name;
-      this.activeChaos.push({
-        id: ch.id,
-        type: 'PROP_LOST',
-        prop: ch.prop,
-        message: `Пропал реквизит: ${name}! Достать из ящика (3 с)`,
-      });
-      this.emitEvent('knock', 0.75);
-      this.pushRadio('Хаос', 'system', `⚠ Пропал «${name}»! Реквизитор, достань запасной из ящика!`, true);
-    } else if (ch.type === 'ACTOR_IMPROV' && ch.actor && ch.improvMark) {
-      const actor = this.actors[ch.actor];
-      const mark = STAGE_MARKS[ch.improvMark];
-      actor.improvActive = true;
-      actor.targetX = mark.x;
-      actor.targetZ = mark.z;
-      actor.targetMark = ch.improvMark;
-      actor.line = 'Импровизация! Взгляните сюда!';
-      actor.lineTimer = 4;
-      this.improvClearTimer[ch.actor] = 10;
-      this.activeChaos.push({
-        id: ch.id,
-        type: 'ACTOR_IMPROV',
-        actor: ch.actor,
-        improvMark: ch.improvMark,
-        message: `${actor.name} импровизирует — ушёл в «${mark.label}»!`,
-      });
-      this.emitEvent('gasp', 0.5);
-      this.pushRadio(
-        'Хаос',
-        'system',
-        `⚠ ${actor.name} ушёл не туда («${mark.label}»)! Осветитель, перенацель свет!`,
-        true,
-      );
-    }
-  }
+  private startDraftPhase(): void {
+    this.phase = 'draft';
+    this.phaseTimer = GAME_CONFIG.DRAFT_TIME_SEC;
+    const maxScore = Math.max(...this.racers.map((r) => r.score), 1);
 
-  private adjustFaith(delta: number, description: string, role: RoleId | 'general'): void {
-    this.faith = clamp(this.faith + delta, GAME_CONFIG.FAITH_MIN, GAME_CONFIG.FAITH_MAX);
-    const scene = this.act.scenes[this.sceneIndex];
-    this.moments.push({
-      time: this.actTime,
-      sceneTitle: scene.title,
-      delta,
-      description,
-      role,
+    this.draftChoices = this.racers.map((r) => {
+      const available = ALL_UPGRADES.filter((u) => !r.upgrades.includes(u));
+      const pool = available.length >= 3 ? available : ALL_UPGRADES;
+      const isTrailing = r.score < maxScore * 0.75;
+      const shuffled = this.rng.shuffle(pool);
+      if (isTrailing) {
+        // Отстающим гарантируем редкий апгрейд среди 3 вариантов
+        shuffled.sort((a, b) => Number(UPGRADES[b].rare) - Number(UPGRADES[a].rare));
+      }
+      return {
+        racerId: r.id,
+        options: shuffled.slice(0, 3),
+        picked: null,
+      };
     });
   }
 
-  private checkFailure(): boolean {
-    if (this.faith <= 0) {
-      this.faith = 0;
-      this.finishGame(false);
-      return true;
+  private stepPhysics(dt: number): void {
+    this.raceTime += dt;
+
+    // 1. Обновляем ящики
+    for (const c of this.crates) {
+      if (c.respawnTimer > 0) {
+        c.respawnTimer = Math.max(0, c.respawnTimer - dt);
+      }
     }
-    return false;
+
+    // 2. Обновляем машины
+    for (const r of this.racers) {
+      this.stepRacer(r, dt);
+    }
+
+    // 3. Столкновения машина-машина (таран!)
+    this.resolveRacerCollisions();
+
+    // 4. Препятствия на трассе
+    this.resolveObstacleCollisions();
+
+    // 5. Подбор ящиков с гаджетами
+    this.resolveCratePickups();
+
+    // 6. Ракеты, мины, орбитальные лазеры, гарпуны
+    this.stepProjectiles(dt);
+    this.stepMines(dt);
+    this.stepLasers(dt);
+    this.harpoons = this.harpoons.filter((h) => {
+      h.timer -= dt;
+      return h.timer > 0;
+    });
   }
 
-  private finishGame(victory: boolean): void {
-    this.phase = 'finished';
-    const finalFaith = Math.round(this.faith);
-    let stars = 1;
-    if (victory) {
-      stars = 1;
-      for (let i = 0; i < GAME_CONFIG.STAR_THRESHOLDS.length; i++) {
-        if (finalFaith >= GAME_CONFIG.STAR_THRESHOLDS[i]) {
-          stars = i + 1;
-        }
+  private stepRacer(r: RacerState, dt: number): void {
+    if (r.finished) {
+      r.vz *= 0.94;
+      r.vx *= 0.9;
+      r.z += r.vz * dt;
+      r.x += r.vx * dt;
+      const sy = getBaseSlopeY(this.track, r.z);
+      r.y = sy;
+      return;
+    }
+
+    if (r.respawnTimer > 0) {
+      r.respawnTimer -= dt;
+      if (r.respawnTimer <= 0) {
+        this.respawnRacer(r);
+      }
+      return;
+    }
+
+    r.invulnTimer = Math.max(0, r.invulnTimer - dt);
+    r.boostTimer = Math.max(0, r.boostTimer - dt);
+    r.nitroTimer = Math.max(0, r.nitroTimer - dt);
+    r.stunTimer = Math.max(0, r.stunTimer - dt);
+
+    // Двойной бак нитро: авто-ускорение каждые 9 с
+    if (r.upgrades.includes('double_boost')) {
+      r.autoBoostTimer += dt;
+      if (r.autoBoostTimer >= 9.0) {
+        r.autoBoostTimer = 0;
+        r.boostTimer = Math.max(r.boostTimer, 1.4);
+        this.emitEvent('boost', r.x, r.y, r.z, r.id);
       }
     }
 
-    let bestMoment: MomentLogEntry | null = null;
-    let worstMoment: MomentLogEntry | null = null;
-    for (const m of this.moments) {
-      if (m.delta > 0 && (!bestMoment || m.delta > bestMoment.delta)) {
-        bestMoment = m;
-      }
-      if (m.delta < 0 && (!worstMoment || m.delta < worstMoment.delta)) {
-        worstMoment = m;
-      }
-    }
-
-    const roleStats = {} as Record<RoleId, RoleStats>;
-    for (const r of ['stage_manager', 'lighting', 'props'] as RoleId[]) {
-      const c = this.roleCounters[r];
-      const total = c.completed + c.failed;
-      roleStats[r] = {
-        completed: c.completed,
-        failed: c.failed,
-        accuracy: total > 0 ? Math.round((c.completed / total) * 100) : 100,
-      };
-    }
-
-    this.summary = {
-      victory,
-      finalFaith,
-      stars,
-      bestMoment,
-      worstMoment,
-      roleStats,
-      durationSec: Math.round(this.actTime),
+    const input = this.inputs.get(r.id) ?? {
+      throttle: 0,
+      steer: 0,
+      useGadget: false,
+      jump: false,
+      drift: false,
     };
 
-    if (victory) {
-      this.emitEvent('applause', 1.0, 'Финал!');
-    } else {
-      this.emitEvent('cough', 1.0, 'Зал опустел...');
+    const vDef = VEHICLES[r.vehicle];
+    const hasTurbo = r.upgrades.includes('turbo_jet');
+    const hasGlider = r.upgrades.includes('glider_wings');
+    const hasSprings = r.upgrades.includes('spring_wheels');
+    const hasDoubleBoost = r.upgrades.includes('double_boost');
+
+    // Потеря колёс слегка ухудшает управляемость (тачка разваливается, но едет!)
+    const missingWheels = r.brokenParts.filter((p) => p !== 'roof').length;
+    const handlingPenalty = Math.max(0.62, 1 - missingWheels * 0.09);
+
+    const maxSpeed =
+      (r.nitroTimer > 0
+        ? GAME_CONFIG.NITRO_SPEED
+        : r.boostTimer > 0
+          ? GAME_CONFIG.BOOST_PAD_SPEED
+          : GAME_CONFIG.BASE_MAX_SPEED * vDef.speedMult * (hasTurbo ? 1.14 : 1.0)) *
+      (r.grounded ? 1.0 : hasGlider ? 1.22 : 1.04);
+
+    const accel =
+      GAME_CONFIG.BASE_ACCEL * vDef.accelMult * (hasTurbo ? 1.25 : 1.0) * (r.stunTimer > 0 ? 0.3 : 1);
+
+    // Гравитация склона сама тянет вниз + газ игрока
+    if (r.grounded) {
+      const slopePull = GAME_CONFIG.SLOPE_GRAVITY_BOOST * (this.track.slope / 0.2);
+      if (input.throttle >= 0) {
+        r.vz += (slopePull + input.throttle * accel) * dt;
+      } else {
+        r.vz += (slopePull + input.throttle * GAME_CONFIG.BRAKE_DECEL) * dt;
+      }
+      if (r.nitroTimer > 0) {
+        r.vz = Math.max(r.vz, GAME_CONFIG.NITRO_SPEED * 0.92);
+      } else if (r.boostTimer > 0) {
+        r.vz = Math.max(r.vz, GAME_CONFIG.BOOST_PAD_SPEED * 0.88);
+      }
+    } else if (hasGlider) {
+      r.vz += 5 * dt;
     }
-  }
 
-  private pushRadio(sender: string, role: RoleId | 'system', text: string, urgent = false): void {
-    this.radio.push({
-      id: this.nextRadioId++,
-      time: this.actTime,
-      sender,
-      role,
-      text,
-      urgent,
-    });
-    if (this.radio.length > 25) {
-      this.radio.shift();
+    r.vz = clamp(r.vz, 4, maxSpeed);
+
+    // Руление по X
+    const onIce = r.grounded && isOnIce(this.track, r.z);
+    const steerPower =
+      GAME_CONFIG.STEER_SPEED *
+      vDef.steerMult *
+      handlingPenalty *
+      (r.grounded ? (onIce ? 0.55 : input.drift ? 1.25 : 1.0) : GAME_CONFIG.AIR_STEER_MULT);
+
+    const targetVx = input.steer * steerPower;
+    const grip = !r.grounded
+      ? 0.96
+      : onIce
+        ? GAME_CONFIG.ICE_GRIP
+        : input.drift
+          ? GAME_CONFIG.DRIFT_GRIP
+          : GAME_CONFIG.NORMAL_GRIP;
+
+    r.vx = r.vx * Math.pow(grip, dt * 20) + targetVx * (1 - Math.pow(grip, dt * 20));
+
+    // Прыжок с пружинными колёсами
+    if (input.jump && r.grounded && hasSprings) {
+      r.vy = GAME_CONFIG.JUMP_VELOCITY;
+      r.grounded = false;
     }
-  }
 
-  private emitEvent(type: AudienceReactionType, intensity: number, text?: string): void {
-    this.recentEvents.push({
-      id: this.nextEventId++,
-      time: this.actTime,
-      type,
-      intensity,
-      text,
-    });
-  }
+    // Интеграция позиции
+    const prevZ = r.z;
+    r.x += r.vx * dt;
+    r.z += r.vz * dt;
 
-  // Лента сценария на ближайшие 30 секунд (только для помрежа)
-  private buildUpcomingScript(): UpcomingScriptItem[] {
-    const scene = this.act.scenes[this.sceneIndex];
-    const items: UpcomingScriptItem[] = [];
-    const horizon = GAME_CONFIG.SCRIPT_LOOKAHEAD_SEC;
-
-    for (const beat of scene.beats) {
-      const delta = beat.time - this.sceneTime;
-      if (delta >= -1 && delta <= horizon && beat.line) {
-        const actorName = this.actors[beat.actor]?.name ?? beat.actor;
-        items.push({
-          id: beat.id,
-          inSeconds: Math.max(0, Math.round(delta)),
-          kind: 'beat',
-          text: `${actorName}: «${beat.line}»`,
-        });
+    // Бортики на трассах с ограждением
+    if (this.track.hasGuardrails) {
+      const limit = this.track.halfWidth - GAME_CONFIG.VEHICLE_RADIUS;
+      if (r.x < -limit) {
+        r.x = -limit;
+        r.vx = Math.abs(r.vx) * 0.45;
+      } else if (r.x > limit) {
+        r.x = limit;
+        r.vx = -Math.abs(r.vx) * 0.45;
       }
     }
 
-    for (const cue of scene.cues) {
-      const delta = cue.time - this.sceneTime;
-      if (delta >= -4 && delta <= horizon) {
-        const active = this.activeCues.find((a) => a.id === cue.id);
-        if (active && active.status !== 'active') continue;
-        const colorLabel = cue.color ? ` [${LIGHT_COLORS[cue.color].name}]` : '';
-        items.push({
-          id: cue.id,
-          inSeconds: Math.max(0, Math.round(delta)),
-          kind: 'cue',
-          cueType: cue.type,
-          text: `${cue.type === 'LIGHT' ? '💡' : '🎭'} ${cue.label}${colorLabel}`,
-          urgent: delta <= 4,
-        });
+    // Вертикальная физика и трамплины
+    const gravity = hasGlider && r.vy < 0 ? GAME_CONFIG.GRAVITY * 0.52 : GAME_CONFIG.GRAVITY;
+    r.vy -= gravity * dt;
+    r.y += r.vy * dt;
+
+    const surfY = getSurfaceY(this.track, r.x, r.z);
+    const rampHit = findRampAt(this.track, r.x, r.z);
+
+    if (surfY !== null && r.y <= surfY + 0.15 && r.vy <= 6) {
+      r.y = surfY;
+      r.grounded = true;
+      r.vy = -r.vz * this.track.slope;
+
+      // Сход с вершины трамплина -> полёт!
+      if (rampHit && rampHit.t > 0.82) {
+        const launchMult = hasSprings ? 1.3 : 1.0;
+        r.vy = rampHit.ramp.launchVy * launchMult;
+        r.grounded = false;
       }
+    } else if (surfY === null || r.y > surfY + 0.25) {
+      r.grounded = false;
     }
 
-    const endDelta = scene.duration - this.sceneTime;
-    if (endDelta >= 0 && endDelta <= horizon) {
-      items.push({
-        id: `${scene.id}_end`,
-        inSeconds: Math.round(endDelta),
-        kind: 'scene_end',
-        text: `Конец «${scene.title}»`,
+    // Ускорительные плиты
+    if (r.grounded && isOnBoostPad(this.track, r.x, r.z)) {
+      const dur = GAME_CONFIG.BOOST_PAD_DURATION * (hasDoubleBoost ? 1.45 : 1.0);
+      if (r.boostTimer < dur * 0.7) {
+        this.emitEvent('boost', r.x, r.y, r.z, r.id);
+      }
+      r.boostTimer = Math.max(r.boostTimer, dur);
+    }
+
+    // Углы поворота/крена для зрелищного 3D
+    r.yaw = clamp(r.vx * 0.028, -0.55, 0.55);
+    r.pitch = r.grounded
+      ? rampHit
+        ? 0.22
+        : -Math.atan(this.track.slope)
+      : clamp(r.vy * 0.025, -0.5, 0.5);
+    const brokenTilt = missingWheels > 0 ? Math.sin(this.raceTime * 10) * 0.06 * missingWheels : 0;
+    r.roll = clamp(-r.vx * 0.022 + brokenTilt, -0.45, 0.45);
+
+    // Использование боевого гаджета
+    if (input.useGadget && r.gadget) {
+      this.fireGadget(r);
+      input.useGadget = false;
+    }
+
+    // Проверка падения в пропасть
+    const baseY = getBaseSlopeY(this.track, r.z);
+    if (r.y < baseY + GAME_CONFIG.FALL_Y_OFFSET) {
+      this.destroyRacer(r, 'Улетел в пропасть!');
+      return;
+    }
+
+    // Проверка финиша
+    if (prevZ < this.track.length && r.z >= this.track.length) {
+      this.finishRacer(r);
+    }
+  }
+
+  private resolveRacerCollisions(): void {
+    const minDist = GAME_CONFIG.VEHICLE_RADIUS * 2;
+    for (let i = 0; i < this.racers.length; i++) {
+      const a = this.racers[i];
+      if (a.respawnTimer > 0 || a.finished) continue;
+      for (let j = i + 1; j < this.racers.length; j++) {
+        const b = this.racers[j];
+        if (b.respawnTimer > 0 || b.finished) continue;
+
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dz = b.z - a.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minDist && Math.abs(dy) < 2.6 && dist > 0.001) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const overlap = (minDist - dist) * 0.52;
+          a.x -= nx * overlap;
+          a.z -= nz * overlap;
+          b.x += nx * overlap;
+          b.z += nz * overlap;
+
+          const relVx = a.vx - b.vx;
+          const relVz = a.vz - b.vz;
+          const relSpeed = Math.hypot(relVx, relVz);
+
+          const wA = VEHICLES[a.vehicle].weight * (a.upgrades.includes('ram_plow') ? 1.65 : 1) * (a.nitroTimer > 0 ? 2 : 1);
+          const wB = VEHICLES[b.vehicle].weight * (b.upgrades.includes('ram_plow') ? 1.65 : 1) * (b.nitroTimer > 0 ? 2 : 1);
+          const totalW = wA + wB;
+
+          const impulse = Math.max(GAME_CONFIG.RAM_KNOCKBACK * 0.55, relSpeed * 0.9);
+          a.vx -= nx * impulse * (wB / totalW);
+          b.vx += nx * impulse * (wA / totalW);
+
+          if (relSpeed > GAME_CONFIG.RAM_MIN_REL_SPEED || a.nitroTimer > 0 || b.nitroTimer > 0) {
+            this.emitEvent('ram', (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+
+            const dmgToB = (a.upgrades.includes('spike_bumpers') ? 26 : 14) * (wA / wB);
+            const dmgToA = (b.upgrades.includes('spike_bumpers') ? 26 : 14) * (wB / wA);
+
+            if (b.invulnTimer <= 0 && b.nitroTimer <= 0) {
+              this.damageRacer(b, dmgToB, a, 'протаранил');
+            }
+            if (a.invulnTimer <= 0 && a.nitroTimer <= 0) {
+              this.damageRacer(a, dmgToA, b, 'протаранил');
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private resolveObstacleCollisions(): void {
+    for (const r of this.racers) {
+      if (r.respawnTimer > 0 || r.finished) continue;
+      for (const obs of this.track.obstacles) {
+        if (Math.abs(r.z - obs.z) > obs.radius + 3) continue;
+        const pos = getObstaclePos(this.track, obs, this.raceTime);
+        const dx = r.x - pos.x;
+        const dz = r.z - pos.z;
+        const dist = Math.hypot(dx, dz);
+        const hitDist = obs.radius + GAME_CONFIG.VEHICLE_RADIUS;
+        if (dist < hitDist && Math.abs(r.y - pos.y) < 2.8) {
+          const nx = dist > 0.01 ? dx / dist : 1;
+          r.x = pos.x + nx * (hitDist + 0.3);
+          r.vx = nx * 18;
+          r.vz *= 0.65;
+          if (obs.kind === 'barrel') {
+            r.vy = Math.max(r.vy, 11);
+            r.grounded = false;
+            this.emitEvent('explosion', pos.x, pos.y + 1, pos.z, r.id);
+            this.damageRacer(r, 32, null, 'врезался в бочку');
+          } else {
+            this.emitEvent('ram', pos.x, pos.y + 1, pos.z, r.id);
+            this.damageRacer(r, 20, null, 'влетел в препятствие');
+          }
+        }
+      }
+    }
+  }
+
+  private resolveCratePickups(): void {
+    for (const r of this.racers) {
+      if (r.respawnTimer > 0 || r.finished || r.gadget !== null) continue;
+      const pickupRad = r.upgrades.includes('magnet_crate')
+        ? GAME_CONFIG.CRATE_PICKUP_RADIUS * 2.5
+        : GAME_CONFIG.CRATE_PICKUP_RADIUS;
+
+      for (const c of this.crates) {
+        if (c.respawnTimer > 0) continue;
+        const dist = Math.hypot(r.x - c.x, r.z - c.z);
+        if (dist <= pickupRad && Math.abs(r.y - c.y) < 3.5) {
+          c.respawnTimer = GAME_CONFIG.CRATE_RESPAWN_SEC;
+          r.gadget = this.rollComebackGadget(r);
+          this.emitEvent('gadget_pickup', c.x, c.y, c.z, r.id, undefined, GADGETS[r.gadget].name);
+          break;
+        }
+      }
+    }
+  }
+
+  // Выдача гаджета с учётом места (отстающим — самые злые камбэк-предметы!)
+  private rollComebackGadget(r: RacerState): GadgetId {
+    const n = this.racers.length;
+    const rankRatio = n > 1 ? (r.place - 1) / (n - 1) : 0.5;
+
+    if (rankRatio <= 0.25) {
+      return this.rng.pick(['mine', 'shockwave', 'nitro', 'rocket'] as const);
+    }
+    if (rankRatio <= 0.65) {
+      return this.rng.pick(['rocket', 'harpoon', 'nitro', 'shockwave', 'mine'] as const);
+    }
+    return this.rng.pick(['laser', 'laser', 'harpoon', 'nitro', 'rocket'] as const);
+  }
+
+  private fireGadget(r: RacerState): void {
+    const g = r.gadget;
+    if (!g) return;
+    r.gadget = null;
+
+    if (g === 'rocket') {
+      this.projectiles.push({
+        id: this.nextId++,
+        ownerId: r.id,
+        kind: 'rocket',
+        x: r.x,
+        y: r.y + 1.1,
+        z: r.z + 2.8,
+        vx: r.vx * 0.3,
+        vy: -GAME_CONFIG.ROCKET_SPEED * this.track.slope,
+        vz: Math.max(r.vz + 38, GAME_CONFIG.ROCKET_SPEED),
+        life: GAME_CONFIG.ROCKET_LIFE_SEC,
       });
+      this.emitEvent('rocket_fire', r.x, r.y + 1, r.z, r.id);
+    } else if (g === 'mine') {
+      this.mines.push({
+        id: this.nextId++,
+        ownerId: r.id,
+        x: r.x,
+        y: r.y + 0.35,
+        z: r.z - 3.2,
+        armedTimer: 0.4,
+      });
+      this.emitEvent('mine_drop', r.x, r.y, r.z - 2, r.id);
+    } else if (g === 'shockwave') {
+      this.emitEvent('shockwave', r.x, r.y + 0.6, r.z, r.id);
+      for (const other of this.racers) {
+        if (other.id === r.id || other.respawnTimer > 0 || other.finished) continue;
+        if (this.isTeammate(r, other)) continue;
+        const dx = other.x - r.x;
+        const dz = other.z - r.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= GAME_CONFIG.SHOCKWAVE_RADIUS) {
+          const nx = dist > 0.01 ? dx / dist : 1;
+          other.vx += nx * GAME_CONFIG.SHOCKWAVE_FORCE;
+          other.vy += 10;
+          other.grounded = false;
+          this.damageRacer(other, GAME_CONFIG.SHOCKWAVE_DAMAGE, r, 'сдул ударной волной');
+        }
+      }
+      // Сбиваем ближайшие ракеты
+      this.projectiles = this.projectiles.filter(
+        (p) => Math.hypot(p.x - r.x, p.z - r.z) > GAME_CONFIG.SHOCKWAVE_RADIUS,
+      );
+    } else if (g === 'harpoon') {
+      // Ищем ближайшего соперника впереди
+      let best: RacerState | null = null;
+      let bestDz: number = GAME_CONFIG.HARPOON_RANGE;
+      for (const other of this.racers) {
+        if (other.id === r.id || other.respawnTimer > 0 || other.finished) continue;
+        if (this.isTeammate(r, other)) continue;
+        const dz = other.z - r.z;
+        if (dz > 2 && dz < bestDz) {
+          bestDz = dz;
+          best = other;
+        }
+      }
+      if (best) {
+        r.vz = Math.min(GAME_CONFIG.NITRO_SPEED, r.vz + GAME_CONFIG.HARPOON_PULL_BOOST);
+        r.vx += clamp((best.x - r.x) * 1.4, -14, 14);
+        best.vz = Math.max(8, best.vz - 18);
+        best.stunTimer = 1.0;
+        this.harpoons.push({ id: this.nextId++, fromId: r.id, toId: best.id, timer: 0.75 });
+        this.emitEvent('harpoon', best.x, best.y + 1, best.z, r.id);
+        this.pushFeed(`🪝 ${r.name} загарпунил ${best.name}!`, 'hit');
+      } else {
+        // Если впереди никого нет — даём рывок вперёд
+        r.boostTimer = Math.max(r.boostTimer, 1.5);
+        this.emitEvent('boost', r.x, r.y, r.z, r.id);
+      }
+    } else if (g === 'nitro') {
+      const mult = r.upgrades.includes('double_boost') ? 1.45 : 1.0;
+      r.nitroTimer = GAME_CONFIG.NITRO_DURATION * mult;
+      this.emitEvent('boost', r.x, r.y, r.z, r.id);
+    } else if (g === 'laser') {
+      // Орбитальный лазер бьёт по лидеру гонки!
+      const candidates = this.racers
+        .filter((o) => o.id !== r.id && !o.finished && o.respawnTimer <= 0 && !this.isTeammate(r, o))
+        .sort((a, b) => b.z - a.z);
+      const target = candidates[0];
+      if (target) {
+        this.lasers.push({
+          id: this.nextId++,
+          ownerId: r.id,
+          targetId: target.id,
+          x: target.x,
+          y: target.y,
+          z: target.z,
+          warnTimer: GAME_CONFIG.LASER_WARN_SEC,
+          fired: false,
+        });
+        this.emitEvent('laser_warn', target.x, target.y, target.z, r.id);
+        this.pushFeed(`⚡ ${r.name} навёл ОРБИТАЛЬНЫЙ ЛАЗЕР на ${target.name}!`, 'laser');
+      }
+    }
+  }
+
+  private stepProjectiles(dt: number): void {
+    const alive: ProjectileState[] = [];
+    for (const p of this.projectiles) {
+      p.life -= dt;
+      if (p.life <= 0) continue;
+
+      // Лёгкое самонаведение на ближайшего соперника впереди
+      let target: RacerState | null = null;
+      let bestDist = 42;
+      for (const r of this.racers) {
+        if (r.id === p.ownerId || r.respawnTimer > 0 || r.finished) continue;
+        const owner = this.racers.find((o) => o.id === p.ownerId);
+        if (owner && this.isTeammate(owner, r)) continue;
+        const dz = r.z - p.z;
+        if (dz > -2 && dz < 42) {
+          const d = Math.hypot(r.x - p.x, dz);
+          if (d < bestDist) {
+            bestDist = d;
+            target = r;
+          }
+        }
+      }
+      if (target) {
+        const dx = target.x - p.x;
+        p.vx += clamp(dx * 5, -26, 26) * dt;
+      }
+
+      p.x += p.vx * dt;
+      p.z += p.vz * dt;
+      p.y = getBaseSlopeY(this.track, p.z) + 1.1;
+
+      let hit = false;
+      for (const r of this.racers) {
+        if (r.id === p.ownerId || r.respawnTimer > 0 || r.finished) continue;
+        const dist = Math.hypot(r.x - p.x, r.z - p.z);
+        if (dist < 2.8) {
+          hit = true;
+          this.explodeAt(p.x, p.y, p.z, GAME_CONFIG.ROCKET_BLAST_RADIUS, GAME_CONFIG.ROCKET_DAMAGE, p.ownerId, 'взорвал ракетой');
+          break;
+        }
+      }
+      if (!hit) alive.push(p);
+    }
+    this.projectiles = alive;
+  }
+
+  private stepMines(dt: number): void {
+    const kept: MineState[] = [];
+    for (const m of this.mines) {
+      if (m.armedTimer > 0) {
+        m.armedTimer -= dt;
+        kept.push(m);
+        continue;
+      }
+      let triggered = false;
+      for (const r of this.racers) {
+        if (r.respawnTimer > 0 || r.finished) continue;
+        if (Math.hypot(r.x - m.x, r.z - m.z) <= GAME_CONFIG.MINE_TRIGGER_RADIUS) {
+          triggered = true;
+          this.explodeAt(m.x, m.y, m.z, GAME_CONFIG.MINE_BLAST_RADIUS, GAME_CONFIG.MINE_DAMAGE, m.ownerId, 'подорвал миной');
+          break;
+        }
+      }
+      if (!triggered) kept.push(m);
+    }
+    this.mines = kept;
+  }
+
+  private stepLasers(dt: number): void {
+    const kept: LaserStrikeState[] = [];
+    for (const l of this.lasers) {
+      const target = this.racers.find((r) => r.id === l.targetId);
+      if (!l.fired) {
+        if (target && target.respawnTimer <= 0 && !target.finished) {
+          l.x = target.x;
+          l.y = target.y;
+          l.z = target.z;
+        }
+        l.warnTimer -= dt;
+        if (l.warnTimer <= 0) {
+          l.fired = true;
+          l.warnTimer = 0.45; // держим луч 0.45 с для эффекта
+          this.emitEvent('laser_fire', l.x, l.y, l.z, l.ownerId);
+          this.explodeAt(l.x, l.y, l.z, GAME_CONFIG.LASER_BLAST_RADIUS, GAME_CONFIG.LASER_DAMAGE, l.ownerId, 'испарил орбитальным лазером');
+        }
+        kept.push(l);
+      } else {
+        l.warnTimer -= dt;
+        if (l.warnTimer > 0) kept.push(l);
+      }
+    }
+    this.lasers = kept;
+  }
+
+  private explodeAt(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    damage: number,
+    attackerId: string,
+    verb: string,
+  ): void {
+    this.emitEvent('explosion', x, y, z, attackerId);
+    const attacker = this.racers.find((r) => r.id === attackerId) ?? null;
+
+    for (const r of this.racers) {
+      if (r.respawnTimer > 0 || r.finished) continue;
+      const dist = Math.hypot(r.x - x, r.z - z);
+      if (dist <= radius) {
+        const nx = dist > 0.01 ? (r.x - x) / dist : 1;
+        r.vx += nx * 20;
+        r.vy = Math.max(r.vy, 13);
+        r.vz *= 0.55;
+        r.grounded = false;
+        if (r.invulnTimer <= 0 && r.nitroTimer <= 0) {
+          this.damageRacer(r, damage, attacker, verb);
+        }
+      }
+    }
+  }
+
+  private damageRacer(r: RacerState, amount: number, attacker: RacerState | null, verb: string): void {
+    if (r.invulnTimer > 0 || r.respawnTimer > 0 || r.finished) return;
+    r.hp = Math.max(0, r.hp - amount);
+
+    // При потере прочности отлетают физические детали тачки!
+    const expectedBroken = Math.min(
+      ALL_PARTS.length,
+      Math.floor(((r.maxHp - r.hp) / r.maxHp) * (ALL_PARTS.length + 0.5)),
+    );
+    while (r.brokenParts.length < expectedBroken) {
+      const remaining = ALL_PARTS.filter((p) => !r.brokenParts.includes(p));
+      if (remaining.length === 0) break;
+      const part = this.rng.pick(remaining);
+      r.brokenParts.push(part);
+      this.emitEvent('part_break', r.x, r.y + 1, r.z, r.id, part);
     }
 
-    items.sort((a, b) => a.inSeconds - b.inSeconds);
-    return items.slice(0, 10);
+    if (r.hp <= 0) {
+      if (attacker && attacker.id !== r.id) {
+        attacker.kills++;
+        this.destroyRacer(r, `${attacker.name} ${verb} ${r.name}!`);
+      } else {
+        this.destroyRacer(r, `${r.name} развалился на куски!`);
+      }
+    }
+  }
+
+  private destroyRacer(r: RacerState, message: string): void {
+    r.respawnTimer = GAME_CONFIG.RESPAWN_DELAY_SEC;
+    r.vx = 0;
+    r.vy = 0;
+    r.vz = 0;
+    this.emitEvent('explosion', r.x, r.y + 0.8, r.z, r.id);
+    this.pushFeed(`💥 ${message}`, 'hit');
+  }
+
+  private respawnRacer(r: RacerState): void {
+    const safeZ = Math.max(4, r.z - 22);
+    // Ищем безопасный X (если попали в пропасть с мостом — ставим на мост)
+    let safeX = 0;
+    for (const g of this.track.gaps) {
+      if (safeZ >= g.zStart - 3 && safeZ <= g.zEnd + 3) {
+        safeX = g.bridgeX ?? 0;
+      }
+    }
+    r.x = safeX;
+    r.z = safeZ;
+    r.y = getBaseSlopeY(this.track, safeZ) + 0.5;
+    r.vx = 0;
+    r.vy = 0;
+    r.vz = 14;
+    r.grounded = true;
+    r.hp = r.maxHp;
+    r.brokenParts = [];
+    r.invulnTimer = 2.0;
+    r.stunTimer = 0;
+  }
+
+  private finishRacer(r: RacerState): void {
+    r.finished = true;
+    r.finishTime = this.raceTime;
+    r.finishOrder = ++this.finishCounter;
+    if (this.firstFinishTime === null) {
+      this.firstFinishTime = this.raceTime;
+    }
+
+    const pts = GAME_CONFIG.PLACE_POINTS[Math.min(r.finishOrder - 1, GAME_CONFIG.PLACE_POINTS.length - 1)];
+    r.score += pts;
+    if (r.team !== null) {
+      this.teamScores[r.team] += pts;
+    }
+
+    this.emitEvent('finish', r.x, r.y + 1, r.z, r.id, undefined, `${r.finishOrder}-е место`);
+    this.pushFeed(`🏁 ${r.name} финишировал #${r.finishOrder} (+${pts} очков)!`, 'finish');
+  }
+
+  private updatePlaces(): void {
+    const sorted = [...this.racers].sort((a, b) => {
+      if (a.finished && b.finished) return (a.finishOrder ?? 99) - (b.finishOrder ?? 99);
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      return b.z - a.z;
+    });
+    sorted.forEach((r, idx) => {
+      r.place = idx + 1;
+    });
+  }
+
+  private checkRoundEnd(dt: number): void {
+    this.phaseTimer -= dt;
+    const allFinished = this.racers.every((r) => r.finished);
+    const graceExpired =
+      this.firstFinishTime !== null &&
+      this.raceTime - this.firstFinishTime >= GAME_CONFIG.FINISH_GRACE_SEC;
+
+    if (allFinished || graceExpired || this.phaseTimer <= 0) {
+      // Начисляем очки тем, кто не успел доехать, по текущей дистанции
+      const unfinished = this.racers
+        .filter((r) => !r.finished)
+        .sort((a, b) => b.z - a.z);
+      for (const r of unfinished) {
+        r.finished = true;
+        r.finishOrder = ++this.finishCounter;
+        const pts = GAME_CONFIG.PLACE_POINTS[Math.min(r.finishOrder - 1, GAME_CONFIG.PLACE_POINTS.length - 1)];
+        r.score += pts;
+        if (r.team !== null) this.teamScores[r.team] += pts;
+      }
+      this.updatePlaces();
+      this.phase = 'round_end';
+      this.phaseTimer = GAME_CONFIG.ROUND_END_PAUSE_SEC;
+    }
+  }
+
+  private isTeammate(a: RacerState, b: RacerState): boolean {
+    return this.mode === 'teams2v2' && a.team !== null && a.team === b.team;
+  }
+
+  private emitEvent(
+    type: GameEventType,
+    x: number,
+    y: number,
+    z: number,
+    racerId?: string,
+    part?: PartSlot,
+    text?: string,
+  ): void {
+    this.events.push({
+      id: this.nextId++,
+      time: this.simTime,
+      type,
+      x,
+      y,
+      z,
+      racerId,
+      part,
+      text,
+    });
+  }
+
+  private pushFeed(text: string, kind: KillFeedEntry['kind']): void {
+    this.feed.push({
+      id: this.nextId++,
+      time: this.simTime,
+      text,
+      kind,
+    });
+    if (this.feed.length > 6) this.feed.shift();
   }
 
   public getSnapshot(): GameSnapshot {
-    const scene = this.act.scenes[this.sceneIndex];
-    const audienceCount =
-      this.faith >= GAME_CONFIG.FAITH_LEAVE_THRESHOLD
-        ? 100
-        : Math.max(0, Math.round((this.faith / GAME_CONFIG.FAITH_LEAVE_THRESHOLD) * 100));
-
     return {
       phase: this.phase,
-      actTitle: this.act.title,
-      actTime: this.actTime,
-      totalActDuration: this.totalActDuration,
-      sceneIndex: this.sceneIndex,
-      sceneCount: this.act.scenes.length,
-      sceneTitle: scene.title,
-      sceneTone: scene.tone,
-      sceneTime: this.sceneTime,
-      sceneDuration: scene.duration,
-      waitingGoTimer: this.waitingGoTimer,
-      faith: Math.round(this.faith * 10) / 10,
-      audienceCount,
-      actors: {
-        actorA: { ...this.actors.actorA },
-        actorB: { ...this.actors.actorB },
-      },
-      spotlight: { ...this.spotlight },
-      activeCues: this.activeCues.map((c) => ({ ...c })),
-      activeChaos: this.activeChaos.map((c) => ({ ...c })),
-      lostProps: Array.from(this.lostProps),
-      spareSearchProp: this.spareSearchProp,
-      spareSearchProgress: this.spareSearchProgress,
-      deliveries: this.deliveries.map((d) => ({ ...d })),
-      prompterCooldown: this.prompterCooldown,
-      doorAnim: { ...this.doorAnim },
-      radio: this.radio.slice(-12),
-      recentEvents: this.recentEvents.slice(),
-      upcomingScript: this.buildUpcomingScript(),
-      summary: this.summary,
+      paused: this.paused,
+      mode: this.mode,
+      roundIndex: this.roundIndex,
+      totalRounds: this.totalRounds,
+      trackId: this.track.id,
+      trackName: this.track.name,
+      trackLength: this.track.length,
+      phaseTimer: Math.max(0, this.phaseTimer),
+      raceTime: this.raceTime,
+      racers: this.racers.map((r) => ({
+        ...r,
+        brokenParts: [...r.brokenParts],
+        upgrades: [...r.upgrades],
+      })),
+      crates: this.crates.map((c) => ({ ...c })),
+      projectiles: this.projectiles.map((p) => ({ ...p })),
+      mines: this.mines.map((m) => ({ ...m })),
+      lasers: this.lasers.map((l) => ({ ...l })),
+      harpoons: this.harpoons.map((h) => ({ ...h })),
+      draftChoices: this.draftChoices.map((d) => ({ ...d, options: [...d.options] })),
+      teamScores: [...this.teamScores] as [number, number],
+      events: this.events.slice(),
+      feed: this.feed.slice(),
     };
   }
 }

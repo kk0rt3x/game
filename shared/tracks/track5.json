@@ -1,0 +1,52 @@
+{
+  "id": "track5",
+  "name": "Кратер вулкана",
+  "subtitle": "Финальный спуск: лава, взрывы и двойные балки",
+  "biome": "volcano",
+  "length": 1380,
+  "halfWidth": 14,
+  "slope": 0.25,
+  "hasGuardrails": false,
+  "ramps": [
+    { "x": 0, "z": 215, "width": 14, "length": 20, "height": 5.5, "launchVy": 20 },
+    { "x": -5, "z": 560, "width": 11, "length": 20, "height": 5.5, "launchVy": 19 },
+    { "x": 5, "z": 890, "width": 11, "length": 20, "height": 5.5, "launchVy": 19 },
+    { "x": 0, "z": 1190, "width": 14, "length": 22, "height": 6.2, "launchVy": 21 }
+  ],
+  "boostPads": [
+    { "x": 0, "z": 175, "width": 8, "length": 18 },
+    { "x": -6, "z": 410, "width": 6, "length": 16 },
+    { "x": -5, "z": 525, "width": 7, "length": 16 },
+    { "x": 5, "z": 855, "width": 7, "length": 16 },
+    { "x": 0, "z": 1150, "width": 9, "length": 18 }
+  ],
+  "obstacles": [
+    { "id": "t5_o1", "kind": "barrel", "x": -5, "z": 120, "radius": 1.9 },
+    { "id": "t5_o2", "kind": "barrel", "x": 5, "z": 120, "radius": 1.9 },
+    { "id": "t5_o3", "kind": "sweeper", "x": 0, "z": 335, "radius": 2.3, "swingRange": 11, "swingSpeed": 2.4, "phase": 0 },
+    { "id": "t5_o4", "kind": "boulder", "x": 5, "z": 455, "radius": 2.7 },
+    { "id": "t5_o5", "kind": "sweeper", "x": 0, "z": 690, "radius": 2.3, "swingRange": 11, "swingSpeed": 2.6, "phase": 1.4 },
+    { "id": "t5_o6", "kind": "barrel", "x": -4, "z": 780, "radius": 2.0 },
+    { "id": "t5_o7", "kind": "barrel", "x": 4, "z": 795, "radius": 2.0 },
+    { "id": "t5_o8", "kind": "sweeper", "x": 0, "z": 1030, "radius": 2.3, "swingRange": 11, "swingSpeed": 2.7, "phase": 2.8 },
+    { "id": "t5_o9", "kind": "boulder", "x": 0, "z": 1300, "radius": 2.5 }
+  ],
+  "gaps": [
+    { "zStart": 238, "zEnd": 268, "bridgeX": 8.0, "bridgeWidth": 5.5 },
+    { "zStart": 584, "zEnd": 614, "bridgeX": 7.5, "bridgeWidth": 5.5 },
+    { "zStart": 914, "zEnd": 944, "bridgeX": -7.5, "bridgeWidth": 5.5 },
+    { "zStart": 1215, "zEnd": 1248, "bridgeX": 0, "bridgeWidth": 6.5 }
+  ],
+  "iceZones": [],
+  "crates": [
+    { "id": "t5_c1", "x": 0, "z": 75 },
+    { "id": "t5_c2", "x": -7, "z": 175 },
+    { "id": "t5_c3", "x": 7, "z": 300 },
+    { "id": "t5_c4", "x": 0, "z": 485 },
+    { "id": "t5_c5", "x": -7, "z": 650 },
+    { "id": "t5_c6", "x": 7, "z": 820 },
+    { "id": "t5_c7", "x": 0, "z": 985 },
+    { "id": "t5_c8", "x": -6, "z": 1120 },
+    { "id": "t5_c9", "x": 6, "z": 1120 }
+  ]
+}

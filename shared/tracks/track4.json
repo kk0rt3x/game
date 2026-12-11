@@ -1,0 +1,50 @@
+{
+  "id": "track4",
+  "name": "Ледяной жёлоб",
+  "subtitle": "Сплошной занос, рикошеты и турбо-трамплины",
+  "biome": "ice",
+  "length": 1280,
+  "halfWidth": 14.5,
+  "slope": 0.23,
+  "hasGuardrails": true,
+  "ramps": [
+    { "x": 0, "z": 195, "width": 11, "length": 18, "height": 4.8, "launchVy": 17 },
+    { "x": 6, "z": 470, "width": 10, "length": 20, "height": 5.2, "launchVy": 18 },
+    { "x": -6, "z": 760, "width": 10, "length": 20, "height": 5.2, "launchVy": 18 },
+    { "x": 0, "z": 1050, "width": 13, "length": 22, "height": 5.8, "launchVy": 19 }
+  ],
+  "boostPads": [
+    { "x": 0, "z": 115, "width": 7, "length": 16 },
+    { "x": -7, "z": 340, "width": 6, "length": 16 },
+    { "x": 7, "z": 620, "width": 6, "length": 16 },
+    { "x": 0, "z": 915, "width": 7, "length": 18 },
+    { "x": 0, "z": 1180, "width": 9, "length": 18 }
+  ],
+  "obstacles": [
+    { "id": "t4_o1", "kind": "pillar", "x": 0, "z": 270, "radius": 2.3 },
+    { "id": "t4_o2", "kind": "sweeper", "x": 0, "z": 395, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.1, "phase": 0.6 },
+    { "id": "t4_o3", "kind": "boulder", "x": -5, "z": 560, "radius": 2.6 },
+    { "id": "t4_o4", "kind": "barrel", "x": 4, "z": 685, "radius": 1.9 },
+    { "id": "t4_o5", "kind": "sweeper", "x": 0, "z": 850, "radius": 2.3, "swingRange": 12, "swingSpeed": 2.4, "phase": 2.1 },
+    { "id": "t4_o6", "kind": "pillar", "x": -6, "z": 980, "radius": 2.2 },
+    { "id": "t4_o7", "kind": "pillar", "x": 6, "z": 980, "radius": 2.2 },
+    { "id": "t4_o8", "kind": "barrel", "x": 0, "z": 1135, "radius": 2.0 }
+  ],
+  "gaps": [],
+  "iceZones": [
+    { "zStart": 140, "zEnd": 450 },
+    { "zStart": 540, "zEnd": 890 },
+    { "zStart": 970, "zEnd": 1220 }
+  ],
+  "crates": [
+    { "id": "t4_c1", "x": -6, "z": 80 },
+    { "id": "t4_c2", "x": 6, "z": 80 },
+    { "id": "t4_c3", "x": 0, "z": 240 },
+    { "id": "t4_c4", "x": 7, "z": 435 },
+    { "id": "t4_c5", "x": -7, "z": 610 },
+    { "id": "t4_c6", "x": 0, "z": 725 },
+    { "id": "t4_c7", "x": -6, "z": 940 },
+    { "id": "t4_c8", "x": 6, "z": 940 },
+    { "id": "t4_c9", "x": 0, "z": 1110 }
+  ]
+}

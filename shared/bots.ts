@@ -1,217 +1,128 @@
-import { DOORS, GAME_CONFIG, LIGHT_COLORS, PROP_ITEMS } from './config.js';
-import type { GameEngine } from './engine.js';
+import type { DownhillEngine } from './engine.js';
 import { SeededRng } from './rng.js';
-import type { GameSnapshot, PropId, RoleId } from './types.js';
+import { getObstaclePos } from './trackMath.js';
+import type { PlayerInput, RacerState } from './types.js';
 
-const ALL_PROPS: PropId[] = ['dagger', 'bouquet', 'skull', 'letter', 'chalice', 'crown'];
-
-// ИИ-боты для свободных ролей: действуют с человеческой задержкой и редкими ошибками
-export class BotController {
+// ИИ-боты для гонщиков: объезжают пропасти и препятствия, охотятся за ящиками и бустами, применяют гаджеты
+export class DownhillBotAI {
   private rng: SeededRng;
-  private botRoles = new Set<RoleId>();
+  private gadgetDelay = new Map<string, number>();
 
-  // Состояние бота-помрежа
-  private smGoDelay = 0;
-  private smPrompterDelay = 0;
-  private announcedCues = new Set<string>();
-
-  // Состояние бота-осветителя
-  private lightReactTimer = 0;
-  private lightCurrentCueId: string | null = null;
-
-  // Состояние бота-реквизитора
-  private propCueTimers = new Map<string, number>();
-  private propHandledCues = new Set<string>();
-  private botHoldingSpare: PropId | null = null;
-
-  constructor(seed = Date.now() + 77) {
+  constructor(seed = Date.now() + 31) {
     this.rng = new SeededRng(seed);
   }
 
-  public setBotRoles(roles: RoleId[]): void {
-    this.botRoles = new Set(roles);
-  }
-
-  public tick(engine: GameEngine, dt: number): void {
-    if (engine.isFinished() || this.botRoles.size === 0) return;
+  public tick(engine: DownhillEngine, dt: number): void {
     const snap = engine.getSnapshot();
+    if (snap.phase !== 'racing' || snap.paused) return;
+    const track = engine.getTrack();
 
-    if (this.botRoles.has('stage_manager')) {
-      this.tickStageManager(engine, snap, dt);
-    }
-    if (this.botRoles.has('lighting')) {
-      this.tickLighting(engine, snap, dt);
-    }
-    if (this.botRoles.has('props')) {
-      this.tickProps(engine, snap, dt);
-    }
-  }
+    for (const bot of snap.racers) {
+      if (!bot.isBot || bot.finished || bot.respawnTimer > 0) continue;
 
-  private tickStageManager(engine: GameEngine, snap: GameSnapshot, dt: number): void {
-    // 1. Запуск сцены «ПОШЁЛ» с человеческой паузой
-    if (snap.phase === 'waiting_go') {
-      if (this.smGoDelay <= 0) {
-        this.smGoDelay = this.rng.range(
-          GAME_CONFIG.BOT_STAGE_MANAGER_DELAY_MIN,
-          GAME_CONFIG.BOT_STAGE_MANAGER_DELAY_MAX,
-        );
-      }
-      this.smGoDelay -= dt;
-      if (this.smGoDelay <= 0) {
-        this.smGoDelay = 0;
-        engine.applyAction('stage_manager', 'Бот-Помреж', { type: 'SM_GO' });
-      }
-      return;
-    }
+      let desiredX = 0;
 
-    // 2. Суфлёр при ACTOR_FORGOT
-    const hasForgot = snap.activeChaos.some((c) => c.type === 'ACTOR_FORGOT');
-    if (hasForgot && snap.prompterCooldown <= 0) {
-      if (this.smPrompterDelay <= 0) {
-        this.smPrompterDelay = this.rng.range(1.4, 3.0);
-      }
-      this.smPrompterDelay -= dt;
-      if (this.smPrompterDelay <= 0) {
-        this.smPrompterDelay = 0;
-        engine.applyAction('stage_manager', 'Бот-Помреж', { type: 'SM_PROMPTER' });
-      }
-    } else {
-      this.smPrompterDelay = 0;
-    }
-
-    // 3. Предупреждения по рации за 4-6 секунд до cue
-    for (const item of snap.upcomingScript) {
-      if (item.kind !== 'cue') continue;
-      if (item.inSeconds <= 5 && !this.announcedCues.has(item.id)) {
-        this.announcedCues.add(item.id);
-        engine.applyAction('stage_manager', 'Бот-Помреж', {
-          type: 'RADIO_MSG',
-          text: `Готовность! ${item.text}`,
-          urgent: true,
-        });
-      }
-    }
-
-    // Точное объявление активных cue
-    for (const cue of snap.activeCues) {
-      if (cue.status !== 'active') continue;
-      const key = `active_${cue.id}`;
-      if (this.announcedCues.has(key)) continue;
-      this.announcedCues.add(key);
-
-      if (cue.type === 'LIGHT' && cue.targetActor && cue.color) {
-        const actorName = snap.actors[cue.targetActor].name;
-        const colorName = LIGHT_COLORS[cue.color].name;
-        engine.applyAction('stage_manager', 'Бот-Помреж', {
-          type: 'RADIO_MSG',
-          text: `Свет (${colorName}) на ${actorName}!`,
-          urgent: true,
-        });
-      } else if (cue.type === 'PROP' && cue.prop && cue.door) {
-        const propName = PROP_ITEMS[cue.prop].name;
-        const doorName = DOORS[cue.door].name;
-        engine.applyAction('stage_manager', 'Бот-Помреж', {
-          type: 'RADIO_MSG',
-          text: `Реквизит: ${propName} в ${doorName.toLowerCase()}!`,
-          urgent: true,
-        });
-      }
-    }
-  }
-
-  private tickLighting(engine: GameEngine, snap: GameSnapshot, dt: number): void {
-    const lightCue = snap.activeCues.find((c) => c.status === 'active' && c.type === 'LIGHT');
-    if (!lightCue || !lightCue.targetActor || !lightCue.color) {
-      this.lightCurrentCueId = null;
-      return;
-    }
-
-    if (this.lightCurrentCueId !== lightCue.id) {
-      this.lightCurrentCueId = lightCue.id;
-      this.lightReactTimer = GAME_CONFIG.BOT_LIGHTING_REACTION_SEC + this.rng.range(0, 0.7);
-    }
-
-    if (this.lightReactTimer > 0) {
-      this.lightReactTimer -= dt;
-      return;
-    }
-
-    // Выбираем нужный фильтр
-    if (snap.spotlight.color !== lightCue.color) {
-      engine.applyAction('lighting', 'Бот-Осветитель', {
-        type: 'SPOT_COLOR',
-        color: lightCue.color,
-      });
-    }
-
-    // Плавно ведём прожектор к актёру
-    const target = snap.actors[lightCue.targetActor];
-    const dx = target.x - snap.spotlight.x;
-    const dz = target.z - snap.spotlight.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 0.12) {
-      const speed = GAME_CONFIG.SPOT_SPEED * GAME_CONFIG.BOT_LIGHTING_SPEED_MULT;
-      const step = Math.min(dist, speed * dt);
-      engine.applyAction('lighting', 'Бот-Осветитель', {
-        type: 'SPOT_MOVE',
-        x: snap.spotlight.x + (dx / dist) * step,
-        z: snap.spotlight.z + (dz / dist) * step,
-      });
-    }
-  }
-
-  private tickProps(engine: GameEngine, snap: GameSnapshot, dt: number): void {
-    // 1. Если какой-то реквизит пропал — зажимаем ящик
-    if (snap.lostProps.length > 0) {
-      const lost = snap.lostProps[0];
-      if (this.botHoldingSpare !== lost) {
-        this.botHoldingSpare = lost;
-        engine.applyAction('props', 'Бот-Реквизитор', {
-          type: 'PROP_SPARE_HOLD',
-          prop: lost,
-          holding: true,
-        });
-      }
-      return;
-    } else if (this.botHoldingSpare) {
-      this.botHoldingSpare = null;
-      engine.applyAction('props', 'Бот-Реквизитор', {
-        type: 'PROP_SPARE_HOLD',
-        prop: null,
-        holding: false,
-      });
-    }
-
-    // 2. Подача активного PROP cue
-    const propCue = snap.activeCues.find((c) => c.status === 'active' && c.type === 'PROP');
-    if (!propCue || !propCue.prop || !propCue.door) return;
-    if (this.propHandledCues.has(propCue.id)) return;
-
-    if (!this.propCueTimers.has(propCue.id)) {
-      this.propCueTimers.set(
-        propCue.id,
-        this.rng.range(GAME_CONFIG.BOT_PROPS_DELAY_MIN, GAME_CONFIG.BOT_PROPS_DELAY_MAX),
-      );
-    }
-
-    const left = (this.propCueTimers.get(propCue.id) ?? 0) - dt;
-    this.propCueTimers.set(propCue.id, left);
-
-    if (left <= 0) {
-      this.propHandledCues.add(propCue.id);
-      let chosenProp = propCue.prop;
-      // Редкая человеческая ошибка бота
-      if (this.rng.next() < GAME_CONFIG.BOT_MISTAKE_CHANCE) {
-        const others = ALL_PROPS.filter((p) => p !== propCue.prop && !snap.lostProps.includes(p));
-        if (others.length > 0) {
-          chosenProp = this.rng.pick(others);
+      // 1. Если впереди пропасть — целимся либо в трамплин перед ней, либо в мост
+      let gapTarget: number | null = null;
+      for (const g of track.gaps) {
+        if (g.zStart > bot.z && g.zStart - bot.z < 55) {
+          // Ищем трамплин прямо перед пропастью
+          const ramp = track.ramps.find((rmp) => rmp.z + rmp.length <= g.zStart + 6 && g.zStart - rmp.z < 40);
+          if (ramp && Math.abs(bot.x - ramp.x) < 9) {
+            gapTarget = ramp.x;
+          } else if (g.bridgeX !== undefined) {
+            gapTarget = g.bridgeX;
+          }
+          break;
         }
       }
-      engine.applyAction('props', 'Бот-Реквизитор', {
-        type: 'PROP_DELIVER',
-        prop: chosenProp,
-        door: propCue.door,
-      });
+
+      if (gapTarget !== null) {
+        desiredX = gapTarget;
+      } else {
+        // 2. Иначе ищем ближайший ящик или буст-панель впереди
+        let bestTarget: number | null = null;
+        let bestDist = 48;
+
+        if (!bot.gadget) {
+          for (const c of snap.crates) {
+            if (c.respawnTimer > 0) continue;
+            const dz = c.z - bot.z;
+            if (dz > 4 && dz < bestDist) {
+              bestDist = dz;
+              bestTarget = c.x;
+            }
+          }
+        }
+        if (bestTarget === null) {
+          for (const b of track.boostPads) {
+            const dz = b.z - bot.z;
+            if (dz > 4 && dz < 45) {
+              bestTarget = b.x;
+              break;
+            }
+          }
+        }
+        desiredX = bestTarget ?? Math.sin(snap.raceTime * 0.6 + bot.place) * (track.halfWidth * 0.35);
+      }
+
+      // 3. Объезд ближайшего препятствия
+      for (const obs of track.obstacles) {
+        const dz = obs.z - bot.z;
+        if (dz > 0 && dz < 26) {
+          const pos = getObstaclePos(track, obs, snap.raceTime);
+          if (Math.abs(desiredX - pos.x) < obs.radius + 3.0) {
+            desiredX = pos.x >= 0 ? pos.x - obs.radius - 4.2 : pos.x + obs.radius + 4.2;
+          }
+        }
+      }
+
+      // Держимся внутри безопасных краёв
+      const safeEdge = track.halfWidth - 2.6;
+      desiredX = Math.max(-safeEdge, Math.min(safeEdge, desiredX));
+
+      const dx = desiredX - bot.x;
+      const steer = Math.max(-1, Math.min(1, dx * 0.25));
+
+      // 4. Умное применение гаджета
+      let useGadget = false;
+      if (bot.gadget) {
+        const left = (this.gadgetDelay.get(bot.id) ?? this.rng.range(0.7, 2.2)) - dt;
+        if (left <= 0) {
+          useGadget = this.shouldUseGadget(bot, snap.racers);
+          if (useGadget) {
+            this.gadgetDelay.delete(bot.id);
+          } else {
+            this.gadgetDelay.set(bot.id, 0.4);
+          }
+        } else {
+          this.gadgetDelay.set(bot.id, left);
+        }
+      }
+
+      const input: PlayerInput = {
+        throttle: 1,
+        steer,
+        useGadget,
+        jump: false,
+        drift: Math.abs(steer) > 0.75,
+      };
+      engine.setInput(bot.id, input);
     }
+  }
+
+  private shouldUseGadget(bot: RacerState, racers: RacerState[]): boolean {
+    if (!bot.gadget) return false;
+    if (bot.gadget === 'nitro' || bot.gadget === 'laser') return true;
+    if (bot.gadget === 'mine') {
+      return racers.some((r) => r.id !== bot.id && bot.z - r.z > 3 && bot.z - r.z < 28);
+    }
+    if (bot.gadget === 'shockwave') {
+      return racers.some((r) => r.id !== bot.id && Math.hypot(r.x - bot.x, r.z - bot.z) < 10);
+    }
+    if (bot.gadget === 'rocket' || bot.gadget === 'harpoon') {
+      return racers.some((r) => r.id !== bot.id && r.z - bot.z > 4 && r.z - bot.z < 45);
+    }
+    return true;
   }
 }

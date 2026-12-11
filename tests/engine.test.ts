@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { DownhillBotAI } from '../shared/bots.js';
+import { GAME_CONFIG } from '../shared/config.js';
+import { DownhillEngine } from '../shared/engine.js';
+import { ALL_TRACKS } from '../shared/tracks/index.js';
+
+describe('Scrap Downhill — /shared simulation', () => {
+  it('loads all 5 tracks with valid data', () => {
+    expect(ALL_TRACKS.length).toBe(5);
+    for (const t of ALL_TRACKS) {
+      expect(t.length).toBeGreaterThan(800);
+      expect(t.halfWidth).toBeGreaterThan(10);
+      expect(t.crates.length).toBeGreaterThanOrEqual(6);
+      expect(t.ramps.length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('transitions countdown -> racing and accelerates downhill', () => {
+    const setups = DownhillEngine.createSoloSetups('Тест', 'bathtub', 'duel', 1, 123);
+    const engine = new DownhillEngine(setups, 'duel', 123);
+    expect(engine.getSnapshot().phase).toBe('countdown');
+
+    // Проматываем 3.2 секунды отсчёта
+    for (let i = 0; i < 65; i++) {
+      engine.tick(GAME_CONFIG.TICK_DT);
+    }
+    expect(engine.getSnapshot().phase).toBe('racing');
+
+    // Жмём газ 2 секунды
+    for (let i = 0; i < 40; i++) {
+      engine.setInput('player1', { throttle: 1, steer: 0, useGadget: false, jump: false, drift: false });
+      engine.tick(GAME_CONFIG.TICK_DT);
+    }
+    const p1 = engine.getSnapshot().racers.find((r) => r.id === 'player1')!;
+    expect(p1.z).toBeGreaterThan(30);
+    expect(p1.vz).toBeGreaterThan(20);
+  });
+
+  it('completes a full 5-round tournament with draft upgrades in teams2v2', () => {
+    const setups = [
+      { id: 'b1', name: 'Бот1', vehicle: 'bathtub' as const, isBot: true, team: 0 as const },
+      { id: 'b2', name: 'Бот2', vehicle: 'sofa' as const, isBot: true, team: 1 as const },
+      { id: 'b3', name: 'Бот3', vehicle: 'cart' as const, isBot: true, team: 0 as const },
+      { id: 'b4', name: 'Бот4', vehicle: 'coffin' as const, isBot: true, team: 1 as const },
+    ];
+    const engine = new DownhillEngine(setups, 'teams2v2', 777);
+    const bots = new DownhillBotAI(777);
+
+    let sawDraft = false;
+    for (let i = 0; i < 12000 && !engine.isFinished(); i++) {
+      bots.tick(engine, GAME_CONFIG.TICK_DT);
+      engine.tick(GAME_CONFIG.TICK_DT);
+      if (engine.getSnapshot().phase === 'draft') sawDraft = true;
+    }
+
+    const snap = engine.getSnapshot();
+    expect(sawDraft).toBe(true);
+    expect(snap.phase).toBe('tournament_end');
+    expect(snap.teamScores[0] + snap.teamScores[1]).toBeGreaterThan(0);
+    for (const r of snap.racers) {
+      expect(r.upgrades.length).toBe(GAME_CONFIG.TOTAL_ROUNDS - 1);
+      expect(r.hp).toBeGreaterThanOrEqual(0);
+      expect(Number.isFinite(r.x)).toBe(true);
+      expect(Number.isFinite(r.y)).toBe(true);
+      expect(Number.isFinite(r.z)).toBe(true);
+    }
+  });
+
+  it('stress-tests 20 seeds of full 5-round bot tournaments without hangs or NaN', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const setups = [
+        { id: 'b1', name: 'A', vehicle: 'bathtub' as const, isBot: true },
+        { id: 'b2', name: 'B', vehicle: 'sofa' as const, isBot: true },
+        { id: 'b3', name: 'C', vehicle: 'cart' as const, isBot: true },
+        { id: 'b4', name: 'D', vehicle: 'coffin' as const, isBot: true },
+      ];
+      const engine = new DownhillEngine(setups, 'ffa', seed * 101);
+      const bots = new DownhillBotAI(seed * 313);
+
+      for (let i = 0; i < 12000 && !engine.isFinished(); i++) {
+        bots.tick(engine, GAME_CONFIG.TICK_DT);
+        engine.tick(GAME_CONFIG.TICK_DT);
+      }
+
+      const snap = engine.getSnapshot();
+      expect(snap.phase).toBe('tournament_end');
+      for (const r of snap.racers) {
+        expect(Number.isNaN(r.x)).toBe(false);
+        expect(Number.isNaN(r.y)).toBe(false);
+        expect(Number.isNaN(r.z)).toBe(false);
+        expect(r.score).toBeGreaterThan(0);
+      }
+    }
+  });
+});

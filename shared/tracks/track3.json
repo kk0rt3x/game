@@ -1,0 +1,48 @@
+{
+  "id": "track3",
+  "name": "Каньон мостов",
+  "subtitle": "Узкие переправы, бочки и стальные балки",
+  "biome": "canyon",
+  "length": 1260,
+  "halfWidth": 14,
+  "slope": 0.22,
+  "hasGuardrails": false,
+  "ramps": [
+    { "x": -6, "z": 210, "width": 9, "length": 18, "height": 4.8, "launchVy": 17 },
+    { "x": 5, "z": 580, "width": 10, "length": 20, "height": 5.2, "launchVy": 19 },
+    { "x": 0, "z": 950, "width": 12, "length": 20, "height": 5.2, "launchVy": 19 }
+  ],
+  "boostPads": [
+    { "x": 0, "z": 110, "width": 6, "length": 16 },
+    { "x": 0, "z": 385, "width": 6, "length": 16 },
+    { "x": 5, "z": 545, "width": 6, "length": 16 },
+    { "x": -6, "z": 780, "width": 6, "length": 16 },
+    { "x": 0, "z": 1140, "width": 8, "length": 18 }
+  ],
+  "obstacles": [
+    { "id": "t3_o1", "kind": "boulder", "x": 4, "z": 170, "radius": 2.5 },
+    { "id": "t3_o2", "kind": "sweeper", "x": 0, "z": 295, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.1, "phase": 0 },
+    { "id": "t3_o3", "kind": "barrel", "x": -4, "z": 465, "radius": 1.9 },
+    { "id": "t3_o4", "kind": "barrel", "x": 4, "z": 480, "radius": 1.9 },
+    { "id": "t3_o5", "kind": "sweeper", "x": 0, "z": 695, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.3, "phase": 1.8 },
+    { "id": "t3_o6", "kind": "boulder", "x": -5, "z": 860, "radius": 2.6 },
+    { "id": "t3_o7", "kind": "sweeper", "x": 0, "z": 1060, "radius": 2.3, "swingRange": 11, "swingSpeed": 2.5, "phase": 0.9 }
+  ],
+  "gaps": [
+    { "zStart": 350, "zEnd": 420, "bridgeX": 0, "bridgeWidth": 9.5 },
+    { "zStart": 604, "zEnd": 632, "bridgeX": -7.5, "bridgeWidth": 6.0 },
+    { "zStart": 974, "zEnd": 1002, "bridgeX": 7.5, "bridgeWidth": 6.0 }
+  ],
+  "iceZones": [],
+  "crates": [
+    { "id": "t3_c1", "x": -6, "z": 85 },
+    { "id": "t3_c2", "x": 6, "z": 85 },
+    { "id": "t3_c3", "x": 0, "z": 250 },
+    { "id": "t3_c4", "x": 0, "z": 440 },
+    { "id": "t3_c5", "x": -6, "z": 540 },
+    { "id": "t3_c6", "x": 6, "z": 740 },
+    { "id": "t3_c7", "x": 0, "z": 910 },
+    { "id": "t3_c8", "x": -5, "z": 1110 },
+    { "id": "t3_c9", "x": 5, "z": 1110 }
+  ]
+}

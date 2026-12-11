@@ -1,0 +1,48 @@
+{
+  "id": "track2",
+  "name": "Крыши мегаполиса",
+  "subtitle": "Без бортиков! Прыжки между небоскрёбами",
+  "biome": "rooftops",
+  "length": 1200,
+  "halfWidth": 13.5,
+  "slope": 0.21,
+  "hasGuardrails": false,
+  "ramps": [
+    { "x": 0, "z": 225, "width": 14, "length": 20, "height": 5.2, "launchVy": 19 },
+    { "x": -5, "z": 520, "width": 10, "length": 20, "height": 5.0, "launchVy": 18 },
+    { "x": 0, "z": 835, "width": 15, "length": 22, "height": 5.8, "launchVy": 20 }
+  ],
+  "boostPads": [
+    { "x": 0, "z": 185, "width": 8, "length": 16 },
+    { "x": 7, "z": 370, "width": 5, "length": 16 },
+    { "x": -5, "z": 485, "width": 7, "length": 16 },
+    { "x": 0, "z": 795, "width": 8, "length": 18 },
+    { "x": 0, "z": 1060, "width": 8, "length": 18 }
+  ],
+  "obstacles": [
+    { "id": "t2_o1", "kind": "pillar", "x": -5, "z": 130, "radius": 2.2 },
+    { "id": "t2_o2", "kind": "pillar", "x": 5, "z": 130, "radius": 2.2 },
+    { "id": "t2_o3", "kind": "barrel", "x": 0, "z": 340, "radius": 1.9 },
+    { "id": "t2_o4", "kind": "sweeper", "x": 0, "z": 430, "radius": 2.1, "swingRange": 10, "swingSpeed": 1.9, "phase": 0.4 },
+    { "id": "t2_o5", "kind": "pillar", "x": 4, "z": 650, "radius": 2.4 },
+    { "id": "t2_o6", "kind": "barrel", "x": -6, "z": 720, "radius": 1.9 },
+    { "id": "t2_o7", "kind": "sweeper", "x": 0, "z": 970, "radius": 2.2, "swingRange": 10, "swingSpeed": 2.2, "phase": 2.0 },
+    { "id": "t2_o8", "kind": "barrel", "x": 3, "z": 1120, "radius": 1.9 }
+  ],
+  "gaps": [
+    { "zStart": 248, "zEnd": 274, "bridgeX": 8.5, "bridgeWidth": 5.5 },
+    { "zStart": 544, "zEnd": 572, "bridgeX": 6.5, "bridgeWidth": 6.0 },
+    { "zStart": 860, "zEnd": 890, "bridgeX": -8.0, "bridgeWidth": 5.5 }
+  ],
+  "iceZones": [],
+  "crates": [
+    { "id": "t2_c1", "x": 0, "z": 80 },
+    { "id": "t2_c2", "x": -7, "z": 180 },
+    { "id": "t2_c3", "x": 7, "z": 310 },
+    { "id": "t2_c4", "x": -6, "z": 460 },
+    { "id": "t2_c5", "x": 0, "z": 615 },
+    { "id": "t2_c6", "x": 6, "z": 760 },
+    { "id": "t2_c7", "x": -5, "z": 930 },
+    { "id": "t2_c8", "x": 5, "z": 1030 }
+  ]
+}

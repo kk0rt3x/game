@@ -1,118 +1,225 @@
-// Все баланс-константы, метки сцены и справочники игры «Закулисье»
+// Все баланс-константы, самоделки, гаджеты и рогалик-апгрейды «Смертельного спуска»
 
 export const GAME_CONFIG = {
-  // Сетевой и игровой тик (20 Гц)
-  TICK_RATE: 20,
+  TICK_RATE: 20, // сетевой тик сервера (20 Гц)
+  SIM_SUBSTEPS: 2, // подшаги физики для точности столкновений
   TICK_DT: 1 / 20,
 
-  // Вера зала
-  FAITH_MIN: 0,
-  FAITH_MAX: 100,
-  FAITH_START: 60,
-  FAITH_DRIFT_TARGET: 50,
-  FAITH_DRIFT_RATE: 0.18, // плавный дрейф к 50 в секунду
-  FAITH_LEAVE_THRESHOLD: 20, // ниже 20 зрители начинают уходить
+  // Турнир
+  TOTAL_ROUNDS: 5,
+  COUNTDOWN_SEC: 3.0,
+  ROUND_TIME_LIMIT_SEC: 75, // лимит раунда после старта
+  FINISH_GRACE_SEC: 12, // сколько секунд даётся остальным после 1-го финишера
+  DRAFT_TIME_SEC: 14, // время выбора апгрейда между раундами
+  ROUND_END_PAUSE_SEC: 3.5,
 
-  // Награды и штрафы за cue
-  CUE_SUCCESS_MIN: 3,
-  CUE_SUCCESS_MAX: 6,
-  CUE_FAIL_MIN: 5,
-  CUE_FAIL_MAX: 10,
-  CUE_SKIP_PENALTY: 4,
+  // Физика спуска
+  GRAVITY: 32,
+  BASE_MAX_SPEED: 46, // м/с (~165 км/ч аркадно)
+  BASE_ACCEL: 24,
+  BRAKE_DECEL: 32,
+  SLOPE_GRAVITY_BOOST: 14,
+  STEER_SPEED: 22,
+  DRIFT_GRIP: 0.92,
+  ICE_GRIP: 0.985,
+  NORMAL_GRIP: 0.84,
+  AIR_STEER_MULT: 0.45,
+  BOOST_PAD_SPEED: 62,
+  BOOST_PAD_DURATION: 1.4,
+  NITRO_SPEED: 66,
+  NITRO_DURATION: 2.4,
+  JUMP_VELOCITY: 12.5,
 
-  // Комедийная ошибка против трагедийной
-  COMEDY_BLUNDER_BONUS: 5,
-  TRAGEDY_BLUNDER_PENALTY: 7,
+  // Столкновения и разрушение
+  VEHICLE_RADIUS: 1.55,
+  MAX_HP: 100,
+  RAM_MIN_REL_SPEED: 6,
+  RAM_KNOCKBACK: 16,
+  RESPAWN_DELAY_SEC: 1.4,
+  FALL_Y_OFFSET: -14, // падение ниже трассы -> респаун
 
-  // Помреж
-  SCRIPT_LOOKAHEAD_SEC: 30, // лента сценария на 30 секунд вперёд
-  SCENE_GO_GRACE_SEC: 4, // сколько актёры ждут без штрафа перед началом сцены
-  SCENE_GO_LATE_PENALTY_PER_SEC: 1.5, // падение веры зала в секунду при задержке «ПОШЁЛ»
-  PROMPTER_COOLDOWN_SEC: 20, // кулдаун «Суфлёра»
+  // Боевые гаджеты
+  CRATE_PICKUP_RADIUS: 2.5,
+  CRATE_RESPAWN_SEC: 5.0,
+  ROCKET_SPEED: 88,
+  ROCKET_LIFE_SEC: 3.5,
+  ROCKET_BLAST_RADIUS: 6.5,
+  ROCKET_DAMAGE: 42,
+  MINE_TRIGGER_RADIUS: 3.4,
+  MINE_BLAST_RADIUS: 6.0,
+  MINE_DAMAGE: 45,
+  SHOCKWAVE_RADIUS: 11.5,
+  SHOCKWAVE_FORCE: 28,
+  SHOCKWAVE_DAMAGE: 24,
+  HARPOON_RANGE: 55,
+  HARPOON_PULL_BOOST: 26,
+  LASER_WARN_SEC: 1.25,
+  LASER_BLAST_RADIUS: 7.5,
+  LASER_DAMAGE: 55,
 
-  // Осветитель
-  STAGE_X_MIN: -5.2,
-  STAGE_X_MAX: 5.2,
-  STAGE_Z_MIN: -2.6,
-  STAGE_Z_MAX: 2.4,
-  SPOT_SPEED: 6.5, // скорость перемещения пятна клавишами
-  SPOT_RADIUS_MIN: 0.9,
-  SPOT_RADIUS_MAX: 3.2,
-  SPOT_RADIUS_DEFAULT: 1.7,
-  SPOT_HIT_PADDING: 0.45, // небольшой допуск попадания на актёра
-
-  // Реквизитор
-  PROP_DELIVERY_SEC: 1.0, // задержка подачи предмета через дверь
-  PROP_CUE_WINDOW_SEC: 6.0, // окно на подачу (5 с + запас на доставку 1 с)
-  PROP_SPARE_HOLD_SEC: 3.0, // зажатие кнопки ящика для запасного реквизита
-
-  // Хаос
-  ACTOR_FORGOT_PENALTY_PER_SEC: 0.8, // падение веры пока актёр молчит
-  ACTOR_MOVE_SPEED: 2.3, // скорость ходьбы актёров между метками
-
-  // Звёзды в финале (пороги веры зала)
-  STAR_THRESHOLDS: [20, 40, 60, 78, 90] as const,
-
-  // Поведение ботов (человеческие задержки и шанс ошибки)
-  BOT_STAGE_MANAGER_DELAY_MIN: 0.8,
-  BOT_STAGE_MANAGER_DELAY_MAX: 2.2,
-  BOT_LIGHTING_REACTION_SEC: 0.75,
-  BOT_LIGHTING_SPEED_MULT: 0.78,
-  BOT_PROPS_DELAY_MIN: 1.1,
-  BOT_PROPS_DELAY_MAX: 2.6,
-  BOT_MISTAKE_CHANCE: 0.08,
+  // Очки за место в раунде (1..8)
+  PLACE_POINTS: [10, 7, 5, 4, 3, 2, 1, 1] as const,
 } as const;
 
-export const STAGE_MARKS = {
-  center: { x: 0, z: 0.2, label: 'Центр' },
-  left: { x: -3.0, z: 0.4, label: 'Слева' },
-  right: { x: 3.0, z: 0.4, label: 'Справа' },
-  upstage_left: { x: -2.2, z: -1.5, label: 'Глубь слева' },
-  upstage_right: { x: 2.2, z: -1.5, label: 'Глубь справа' },
-  downstage: { x: 0, z: 1.7, label: 'Авансцена' },
-  door_left: { x: -4.4, z: -0.4, label: 'Левая дверь' },
-  door_right: { x: 4.4, z: -0.4, label: 'Правая дверь' },
-} as const;
-
-export type StageMarkId = keyof typeof STAGE_MARKS;
-
-export const ROLE_INFO = {
-  stage_manager: {
-    id: 'stage_manager',
-    name: 'Помреж',
-    short: 'Сценарий и команды',
-    description: 'Видит сценарий на 30 с вперёд, запускает сцены, суфлирует и командует по рации.',
+export const VEHICLES = {
+  bathtub: {
+    id: 'bathtub',
+    name: 'Ванна-Турбо',
+    emoji: '🛁',
+    desc: 'Сбалансированная классика на чугунной тяге',
+    colorHex: '#f2f5fa',
+    accentHex: '#3aa6ff',
+    speedMult: 1.0,
+    accelMult: 1.08,
+    steerMult: 1.04,
+    weight: 1.0,
+    hpMult: 1.0,
   },
-  lighting: {
-    id: 'lighting',
-    name: 'Осветитель',
-    short: 'Свет и фильтры',
-    description: 'Управляет прожектором, размером пятна и цветными фильтрами.',
+  sofa: {
+    id: 'sofa',
+    name: 'Диван-Таран',
+    emoji: '🛋️',
+    desc: 'Тяжёлый и прочный — сносит всех с дороги',
+    colorHex: '#b83b4d',
+    accentHex: '#f5b963',
+    speedMult: 0.96,
+    accelMult: 0.94,
+    steerMult: 0.92,
+    weight: 1.38,
+    hpMult: 1.28,
   },
-  props: {
-    id: 'props',
-    name: 'Реквизитор',
-    short: 'Предметы и двери',
-    description: 'Подаёт нужный реквизит в левую или правую дверь и ищет пропажи.',
+  cart: {
+    id: 'cart',
+    name: 'Тележка-Пушка',
+    emoji: '🛒',
+    desc: 'Лёгкая, юркая, безумные прыжки с трамплинов',
+    colorHex: '#cfd8e3',
+    accentHex: '#ff6b35',
+    speedMult: 1.02,
+    accelMult: 1.12,
+    steerMult: 1.2,
+    weight: 0.82,
+    hpMult: 0.88,
+  },
+  coffin: {
+    id: 'coffin',
+    name: 'Гроб на лыжах',
+    emoji: '⚰️',
+    desc: 'Максимальная скорость на спуске, любит занос',
+    colorHex: '#593729',
+    accentHex: '#ffd15c',
+    speedMult: 1.09,
+    accelMult: 0.98,
+    steerMult: 0.96,
+    weight: 1.12,
+    hpMult: 1.05,
   },
 } as const;
 
-export const LIGHT_COLORS = {
-  warm: { id: 'warm', name: 'Тёплый', key: '1', hex: '#ffcf7d', threeHex: 0xffcf7d },
-  cold: { id: 'cold', name: 'Холодный', key: '2', hex: '#88ccff', threeHex: 0x88ccff },
-  red: { id: 'red', name: 'Красный', key: '3', hex: '#ff5252', threeHex: 0xff5252 },
+export const GADGETS = {
+  rocket: {
+    id: 'rocket',
+    name: 'Ракета',
+    icon: '🚀',
+    desc: 'Летит вперёд с наведением и разносит соперника!',
+  },
+  mine: {
+    id: 'mine',
+    name: 'Мина',
+    icon: '💣',
+    desc: 'Бросаешь позади — подрывает догоняющего!',
+  },
+  shockwave: {
+    id: 'shockwave',
+    name: 'Ударная волна',
+    icon: '💥',
+    desc: 'Раскидывает всех рядом и отбрасывает в пропасть!',
+  },
+  harpoon: {
+    id: 'harpoon',
+    name: 'Гарпун',
+    icon: '🪝',
+    desc: 'Цепляет лидера впереди: тянет тебя вперёд, а его тормозит!',
+  },
+  nitro: {
+    id: 'nitro',
+    name: 'Мега-Нитро',
+    icon: '🔥',
+    desc: 'Безумное ускорение + неуязвимый таран на 2.4 с!',
+  },
+  laser: {
+    id: 'laser',
+    name: 'Орбитальный лазер',
+    icon: '⚡',
+    desc: 'Бьёт лучом с неба прямо по лидеру гонки!',
+  },
 } as const;
 
-export const PROP_ITEMS = {
-  dagger: { id: 'dagger', name: 'Кинжал', icon: '🗡️' },
-  bouquet: { id: 'bouquet', name: 'Букет', icon: '💐' },
-  skull: { id: 'skull', name: 'Череп', icon: '💀' },
-  letter: { id: 'letter', name: 'Письмо', icon: '✉️' },
-  chalice: { id: 'chalice', name: 'Чаша', icon: '🏆' },
-  crown: { id: 'crown', name: 'Корона', icon: '👑' },
+export const UPGRADES = {
+  ram_plow: {
+    id: 'ram_plow',
+    name: 'Таран-ковш',
+    icon: '🚜',
+    desc: '+65% сила тарана — сбивай врагов с трассы!',
+    rare: false,
+  },
+  glider_wings: {
+    id: 'glider_wings',
+    name: 'Крылья-глайдер',
+    icon: '🪽',
+    desc: 'Меньше гравитация и +25% скорость в полёте с трамплинов!',
+    rare: false,
+  },
+  turbo_jet: {
+    id: 'turbo_jet',
+    name: 'Реактивная турбина',
+    icon: '🔥',
+    desc: '+14% макс. скорость и +25% ускорение!',
+    rare: true,
+  },
+  steel_cage: {
+    id: 'steel_cage',
+    name: 'Каркас брони',
+    icon: '🛡️',
+    desc: '+45% прочности — детали почти не отлетают!',
+    rare: false,
+  },
+  spring_wheels: {
+    id: 'spring_wheels',
+    name: 'Пружинные колёса',
+    icon: '🦘',
+    desc: '+30% высота прыжков + личный прыжок на [Space]!',
+    rare: false,
+  },
+  magnet_crate: {
+    id: 'magnet_crate',
+    name: 'Магнит ящиков',
+    icon: '🧲',
+    desc: 'Ящики с гаджетами сами притягиваются с дистанции 2.5×!',
+    rare: false,
+  },
+  spike_bumpers: {
+    id: 'spike_bumpers',
+    name: 'Шипы по бортам',
+    icon: '⚙️',
+    desc: 'При любом касании враг получает +25 урона и теряет деталь!',
+    rare: true,
+  },
+  double_boost: {
+    id: 'double_boost',
+    name: 'Двойной бак нитро',
+    icon: '⚡',
+    desc: '+45% длительность бустов + авто-ускорение каждые 9 с!',
+    rare: true,
+  },
 } as const;
 
-export const DOORS = {
-  left: { id: 'left', name: 'Левая дверь' },
-  right: { id: 'right', name: 'Правая дверь' },
-} as const;
+export const BOT_NAMES = [
+  'Турбо-Дед',
+  'Макс Дрифт',
+  'Лёха Ковш',
+  'Нитро-Бабка',
+  'Капитан Хлам',
+  'Шумахер-2000',
+  'Болт и Гайка',
+] as const;

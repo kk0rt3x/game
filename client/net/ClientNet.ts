@@ -1,15 +1,15 @@
-import act1Data from '../../shared/acts/act1.json';
-import { BotController } from '../../shared/bots.js';
+import { DownhillBotAI } from '../../shared/bots.js';
 import { GAME_CONFIG } from '../../shared/config.js';
-import { GameEngine } from '../../shared/engine.js';
+import { DownhillEngine } from '../../shared/engine.js';
 import type {
-  ActDef,
   ClientToServerMsg,
+  GameMode,
   GameSnapshot,
-  PlayerAction,
-  RoleId,
+  PlayerInput,
   RoomStateMsg,
   ServerToClientMsg,
+  UpgradeId,
+  VehicleTypeId,
 } from '../../shared/types.js';
 
 export interface NetCallbacks {
@@ -19,21 +19,24 @@ export interface NetCallbacks {
   onDisconnect: () => void;
 }
 
-// Единый клиентский транспорт: либо локальный соло-режим через /shared, либо WebSocket
+// Единый клиентский транспорт: локальный соло-режим через /shared или WebSocket с реконнектом
 export class ClientNet {
   private callbacks: NetCallbacks;
   private mode: 'none' | 'solo' | 'ws' = 'none';
 
   // Соло-состояние
-  private localEngine: GameEngine | null = null;
-  private localBots: BotController | null = null;
+  private localEngine: DownhillEngine | null = null;
+  private localBots: DownhillBotAI | null = null;
   private localTimer: number | null = null;
-  private localRole: RoleId = 'stage_manager';
-  private localName = 'Игрок';
+  private lastSoloParams: { name: string; vehicle: VehicleTypeId; gameMode: GameMode; botCount: number } | null =
+    null;
 
   // WebSocket-состояние
   private ws: WebSocket | null = null;
-  private pendingMsg: ClientToServerMsg | null = null;
+  private myId = 'player1';
+  private roomCode: string | null = null;
+  private reconnectToken: string | null = null;
+  private lastInputSentAt = 0;
 
   constructor(callbacks: NetCallbacks) {
     this.callbacks = callbacks;
@@ -43,17 +46,20 @@ export class ClientNet {
     return this.mode === 'solo';
   }
 
-  public startSolo(name: string, role: RoleId): void {
+  public getMyId(): string {
+    return this.myId;
+  }
+
+  public startSolo(name: string, vehicle: VehicleTypeId, gameMode: GameMode, botCount: number): void {
     this.disconnect();
     this.mode = 'solo';
-    this.localName = name.trim() || 'Игрок';
-    this.localRole = role;
+    this.myId = 'player1';
+    this.lastSoloParams = { name, vehicle, gameMode, botCount };
 
     const seed = Date.now();
-    this.localEngine = new GameEngine(act1Data as unknown as ActDef, seed);
-    this.localBots = new BotController(seed + 13);
-    const botRoles = (['stage_manager', 'lighting', 'props'] as RoleId[]).filter((r) => r !== role);
-    this.localBots.setBotRoles(botRoles);
+    const setups = DownhillEngine.createSoloSetups(name, vehicle, gameMode, botCount, seed);
+    this.localEngine = new DownhillEngine(setups, gameMode, seed);
+    this.localBots = new DownhillBotAI(seed + 19);
 
     this.callbacks.onSnapshot(this.localEngine.getSnapshot());
 
@@ -65,10 +71,19 @@ export class ClientNet {
     }, 1000 / GAME_CONFIG.TICK_RATE);
   }
 
+  public togglePause(): boolean {
+    if (this.mode === 'solo' && this.localEngine) {
+      const next = !this.localEngine.isPaused();
+      this.localEngine.setPaused(next);
+      this.callbacks.onSnapshot(this.localEngine.getSnapshot());
+      return next;
+    }
+    return false;
+  }
+
   public connectAndSend(msg: ClientToServerMsg): void {
     this.disconnect();
     this.mode = 'ws';
-    this.pendingMsg = msg;
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = `${proto}//${window.location.host}/ws`;
@@ -76,16 +91,21 @@ export class ClientNet {
     this.ws = ws;
 
     ws.onopen = () => {
-      if (this.pendingMsg) {
-        this.sendRaw(this.pendingMsg);
-        this.pendingMsg = null;
-      }
+      this.sendRaw(msg);
     };
 
     ws.onmessage = (ev) => {
       try {
         const data = JSON.parse(String(ev.data)) as ServerToClientMsg;
         if (data.type === 'ROOM_STATE') {
+          this.myId = data.youId;
+          this.roomCode = data.code;
+          this.reconnectToken = data.token;
+          try {
+            sessionStorage.setItem(`sd_token_${data.code}`, data.token);
+          } catch {
+            // Игнорируем ограничения storage
+          }
           this.callbacks.onRoomState(data);
         } else if (data.type === 'SNAPSHOT') {
           this.callbacks.onSnapshot(data.snapshot);
@@ -93,12 +113,14 @@ export class ClientNet {
           this.callbacks.onError(data.message);
         }
       } catch {
-        // Игнорируем некорректные пакеты
+        // Игнорируем битые сообщения
       }
     };
 
     ws.onerror = () => {
-      this.callbacks.onError('Не удалось подключиться к серверу. Проверь, что сервер запущен.');
+      this.callbacks.onError(
+        'Онлайн-сервер недоступен. Для игры без сервера нажми «Играть с ботами»!',
+      );
     };
 
     ws.onclose = () => {
@@ -108,31 +130,55 @@ export class ClientNet {
     };
   }
 
-  public selectRole(role: RoleId): void {
-    if (this.mode === 'ws') {
-      this.sendRaw({ type: 'SELECT_ROLE', role });
+  public tryReconnect(code: string): boolean {
+    try {
+      const token = sessionStorage.getItem(`sd_token_${code}`);
+      if (!token) return false;
+      this.connectAndSend({ type: 'RECONNECT_ROOM', code, token });
+      return true;
+    } catch {
+      return false;
     }
+  }
+
+  public selectVehicle(vehicle: VehicleTypeId): void {
+    if (this.mode === 'ws') this.sendRaw({ type: 'SELECT_VEHICLE', vehicle });
+  }
+
+  public selectMode(gameMode: GameMode, botCount: number): void {
+    if (this.mode === 'ws') this.sendRaw({ type: 'SELECT_MODE', mode: gameMode, botCount });
   }
 
   public startRoomGame(): void {
-    if (this.mode === 'ws') {
-      this.sendRaw({ type: 'START_GAME' });
-    }
+    if (this.mode === 'ws') this.sendRaw({ type: 'START_GAME' });
   }
 
   public restartGame(): void {
-    if (this.mode === 'solo') {
-      this.startSolo(this.localName, this.localRole);
+    if (this.mode === 'solo' && this.lastSoloParams) {
+      const p = this.lastSoloParams;
+      this.startSolo(p.name, p.vehicle, p.gameMode, p.botCount);
     } else if (this.mode === 'ws') {
       this.sendRaw({ type: 'RESTART_GAME' });
     }
   }
 
-  public sendAction(action: PlayerAction): void {
+  public sendInput(input: PlayerInput): void {
     if (this.mode === 'solo' && this.localEngine) {
-      this.localEngine.applyAction(this.localRole, this.localName, action);
+      this.localEngine.setInput(this.myId, input);
     } else if (this.mode === 'ws') {
-      this.sendRaw({ type: 'ACTION', action });
+      const now = performance.now();
+      if (input.useGadget || input.jump || now - this.lastInputSentAt >= 33) {
+        this.lastInputSentAt = now;
+        this.sendRaw({ type: 'INPUT', input });
+      }
+    }
+  }
+
+  public pickUpgrade(upgrade: UpgradeId): void {
+    if (this.mode === 'solo' && this.localEngine) {
+      this.localEngine.pickUpgrade(this.myId, upgrade);
+    } else if (this.mode === 'ws') {
+      this.sendRaw({ type: 'PICK_UPGRADE', upgrade });
     }
   }
 
@@ -155,6 +201,8 @@ export class ClientNet {
       this.ws.close();
       this.ws = null;
     }
+    this.roomCode = null;
+    this.reconnectToken = null;
     this.mode = 'none';
   }
 }

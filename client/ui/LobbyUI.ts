@@ -1,21 +1,27 @@
-import { ROLE_INFO } from '../../shared/config.js';
-import type { RoleId, RoomStateMsg } from '../../shared/types.js';
+import { VEHICLES } from '../../shared/config.js';
+import type { GameMode, RoomStateMsg, VehicleTypeId } from '../../shared/types.js';
 
 export interface LobbyHandlers {
-  onSolo: (name: string, role: RoleId) => void;
-  onCreateRoom: (name: string, role: RoleId) => void;
-  onJoinRoom: (code: string, name: string, role: RoleId) => void;
-  onSelectRole: (role: RoleId) => void;
+  onSolo: (name: string, vehicle: VehicleTypeId, mode: GameMode, botCount: number) => void;
+  onCreateRoom: (name: string, vehicle: VehicleTypeId, mode: GameMode, botCount: number) => void;
+  onJoinRoom: (code: string, name: string, vehicle: VehicleTypeId) => void;
+  onSelectVehicle: (vehicle: VehicleTypeId) => void;
+  onSelectMode: (mode: GameMode, botCount: number) => void;
   onStartGame: () => void;
   onLeaveRoom: () => void;
 }
 
-// Экран лобби: выбор имени, роли, соло-режим и комнаты по коду
+const VEHICLE_LIST: VehicleTypeId[] = ['bathtub', 'sofa', 'cart', 'coffin'];
+
+// Лобби: выбор тачки, режима (FFA / 1v1 / 2x2), старт с ботами или онлайн-комната по коду
 export class LobbyUI {
   private root: HTMLDivElement;
   private handlers: LobbyHandlers;
-  private selectedRole: RoleId = 'stage_manager';
-  private playerName = 'Техник';
+
+  private playerName = 'Гонщик';
+  private selectedVehicle: VehicleTypeId = 'bathtub';
+  private selectedMode: GameMode = 'ffa';
+  private botCount = 3;
   private roomCodeInput = '';
   private errorText = '';
   private roomState: RoomStateMsg | null = null;
@@ -23,10 +29,9 @@ export class LobbyUI {
   constructor(parent: HTMLElement, handlers: LobbyHandlers) {
     this.handlers = handlers;
     this.root = document.createElement('div');
-    this.root.className = 'lobby-screen';
+    this.root.className = 'overlay-screen';
     parent.appendChild(this.root);
 
-    // Считываем ?room=ABCD из URL если есть
     const params = new URLSearchParams(window.location.search);
     const code = params.get('room');
     if (code) {
@@ -54,14 +59,12 @@ export class LobbyUI {
     this.roomState = state;
     this.errorText = '';
     if (state) {
+      this.selectedMode = state.mode;
+      this.botCount = state.botCount;
       const me = state.players.find((p) => p.id === state.youId);
-      if (me?.role) this.selectedRole = me.role;
+      if (me) this.selectedVehicle = me.vehicle;
     }
     this.render();
-  }
-
-  public getSelectedRole(): RoleId {
-    return this.selectedRole;
   }
 
   private render(): void {
@@ -70,183 +73,233 @@ export class LobbyUI {
       return;
     }
 
-    const roles: RoleId[] = ['stage_manager', 'lighting', 'props'];
     this.root.innerHTML = `
-      <div class="lobby-card">
-        <div class="lobby-header">
-          <div class="lobby-eyebrow">КООПЕРАТИВНЫЙ ТЕАТР ТЕНЕЙ • 1–3 ИГРОКА</div>
-          <h1>ЗАКУЛИСЬЕ</h1>
-          <p class="lobby-sub">Зрители видят пьесу. Вы работаете в темноте. Удержите веру зала до финала акта.</p>
+      <div class="card lobby-card">
+        <div class="card-head">
+          <div class="eyebrow">3D БОЕВОЙ РОГАЛИК-СПУСК • 5 ТРАСС • 1–8 ИГРОКОВ</div>
+          <h1>СМЕРТЕЛЬНЫЙ СПУСК</h1>
+          <p class="subtitle">Несись с горы, разноси соперников гаджетами и собирай апгрейды на тачку после каждого заезда!</p>
         </div>
 
-        <div class="lobby-field">
-          <label for="player-name-input">Ваше имя</label>
-          <input id="player-name-input" type="text" maxlength="18" value="${escapeHtml(this.playerName)}" placeholder="Например, Иван" />
+        <div class="lobby-top-row">
+          <div class="field">
+            <label for="inp-name">Имя</label>
+            <input id="inp-name" type="text" maxlength="16" value="${esc(this.playerName)}" />
+          </div>
+          <div class="field">
+            <label for="sel-mode">Режим</label>
+            <select id="sel-mode">
+              <option value="ffa" ${this.selectedMode === 'ffa' ? 'selected' : ''}>Каждый сам за себя</option>
+              <option value="duel" ${this.selectedMode === 'duel' ? 'selected' : ''}>Дуэль 1 на 1</option>
+              <option value="teams2v2" ${this.selectedMode === 'teams2v2' ? 'selected' : ''}>Команды 2×2</option>
+            </select>
+          </div>
+          ${
+            this.selectedMode === 'ffa'
+              ? `
+            <div class="field">
+              <label for="sel-bots">Соперники-боты</label>
+              <select id="sel-bots">
+                ${[1, 3, 5, 7]
+                  .map((n) => `<option value="${n}" ${this.botCount === n ? 'selected' : ''}>${n} ботов</option>`)
+                  .join('')}
+              </select>
+            </div>
+          `
+              : ''
+          }
         </div>
 
-        <div class="lobby-field">
-          <label>Выберите роль</label>
-          <div class="role-grid">
-            ${roles
-              .map((r) => {
-                const info = ROLE_INFO[r];
-                const active = this.selectedRole === r ? 'active' : '';
-                return `
-                  <button type="button" class="role-card ${active}" data-role="${r}">
-                    <div class="role-title">${info.name}</div>
-                    <div class="role-short">${info.short}</div>
-                    <div class="role-desc">${info.description}</div>
-                  </button>
-                `;
-              })
-              .join('')}
+        <div class="field">
+          <label>Выбери самоделку</label>
+          <div class="vehicle-grid">
+            ${VEHICLE_LIST.map((id) => {
+              const v = VEHICLES[id];
+              const act = this.selectedVehicle === id ? 'active' : '';
+              return `
+                <button type="button" class="veh-card ${act}" data-veh="${id}">
+                  <div class="veh-emoji">${v.emoji}</div>
+                  <div class="veh-name">${v.name}</div>
+                  <div class="veh-desc">${v.desc}</div>
+                </button>
+              `;
+            }).join('')}
           </div>
         </div>
 
-        ${this.errorText ? `<div class="lobby-error">${escapeHtml(this.errorText)}</div>` : ''}
+        ${this.errorText ? `<div class="error-box">${esc(this.errorText)}</div>` : ''}
 
-        <div class="lobby-actions">
-          <button type="button" class="btn btn-primary btn-lg" id="btn-solo">
-            🎭 Играть с ботами (Соло)
+        <div class="lobby-btns">
+          <button type="button" class="btn btn-primary btn-xl" id="btn-solo">
+            🚀 ПОГНАЛИ! (Играть с ботами)
           </button>
 
-          <div class="lobby-divider"><span>или кооператив по сети</span></div>
-
-          <div class="coop-row">
-            <button type="button" class="btn btn-secondary" id="btn-create">
-              Создать комнату
-            </button>
-            <div class="join-box">
-              <input id="room-code-input" type="text" maxlength="4" value="${escapeHtml(this.roomCodeInput)}" placeholder="КОД" />
+          <div class="coop-bar">
+            <button type="button" class="btn btn-secondary" id="btn-create">Создать онлайн-комнату</button>
+            <div class="join-group">
+              <input id="inp-code" type="text" maxlength="4" value="${esc(this.roomCodeInput)}" placeholder="КОД" />
               <button type="button" class="btn btn-secondary" id="btn-join">Войти</button>
             </div>
           </div>
         </div>
+
+        <div class="controls-strip">
+          <span><b>W/A/S/D</b> или <b>Стрелки</b> — газ и руль</span>
+          <span><b>E</b> или <b>Клик</b> — гаджет</span>
+          <span><b>Shift</b> — дрифт</span>
+          <span><b>Space</b> — прыжок (с пружинами)</span>
+        </div>
       </div>
     `;
 
-    const nameInput = this.root.querySelector('#player-name-input') as HTMLInputElement;
-    const codeInput = this.root.querySelector('#room-code-input') as HTMLInputElement;
-
-    nameInput.addEventListener('input', () => {
-      this.playerName = nameInput.value;
-    });
-    codeInput.addEventListener('input', () => {
-      this.roomCodeInput = codeInput.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-      codeInput.value = this.roomCodeInput;
+    const nameInp = this.root.querySelector('#inp-name') as HTMLInputElement;
+    nameInp.addEventListener('input', () => {
+      this.playerName = nameInp.value;
     });
 
-    this.root.querySelectorAll<HTMLButtonElement>('.role-card').forEach((btn) => {
+    const modeSel = this.root.querySelector('#sel-mode') as HTMLSelectElement;
+    modeSel.addEventListener('change', () => {
+      this.selectedMode = modeSel.value as GameMode;
+      this.render();
+    });
+
+    const botSel = this.root.querySelector('#sel-bots') as HTMLSelectElement | null;
+    botSel?.addEventListener('change', () => {
+      this.botCount = Number(botSel.value);
+    });
+
+    const codeInp = this.root.querySelector('#inp-code') as HTMLInputElement;
+    codeInp.addEventListener('input', () => {
+      this.roomCodeInput = codeInp.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+      codeInp.value = this.roomCodeInput;
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('.veh-card').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.selectedRole = btn.dataset.role as RoleId;
+        this.selectedVehicle = btn.dataset.veh as VehicleTypeId;
         this.render();
       });
     });
 
     this.root.querySelector('#btn-solo')?.addEventListener('click', () => {
-      this.handlers.onSolo(this.playerName.trim() || 'Игрок', this.selectedRole);
+      this.handlers.onSolo(
+        this.playerName.trim() || 'Гонщик',
+        this.selectedVehicle,
+        this.selectedMode,
+        this.botCount,
+      );
     });
 
     this.root.querySelector('#btn-create')?.addEventListener('click', () => {
-      this.handlers.onCreateRoom(this.playerName.trim() || 'Игрок', this.selectedRole);
+      this.handlers.onCreateRoom(
+        this.playerName.trim() || 'Гонщик',
+        this.selectedVehicle,
+        this.selectedMode,
+        this.botCount,
+      );
     });
 
     this.root.querySelector('#btn-join')?.addEventListener('click', () => {
-      const code = this.roomCodeInput.trim().toUpperCase();
-      if (code.length !== 4) {
-        this.setError('Введите 4-буквенный код комнаты.');
+      if (this.roomCodeInput.length !== 4) {
+        this.setError('Введи 4-буквенный код комнаты.');
         return;
       }
-      this.handlers.onJoinRoom(code, this.playerName.trim() || 'Игрок', this.selectedRole);
+      this.handlers.onJoinRoom(
+        this.roomCodeInput,
+        this.playerName.trim() || 'Гонщик',
+        this.selectedVehicle,
+      );
     });
   }
 
   private renderWaitingRoom(room: RoomStateMsg): void {
     const me = room.players.find((p) => p.id === room.youId);
     const isHost = Boolean(me?.isHost);
-    const roles: RoleId[] = ['stage_manager', 'lighting', 'props'];
     const shareUrl = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
 
     this.root.innerHTML = `
-      <div class="lobby-card">
-        <div class="lobby-header">
-          <div class="lobby-eyebrow">КОМНАТА ЗАКУЛИСЬЯ</div>
-          <h1 class="room-code-big">${room.code}</h1>
+      <div class="card lobby-card">
+        <div class="card-head">
+          <div class="eyebrow">ОНЛАЙН-КОМНАТА</div>
+          <h1 class="room-code">${room.code}</h1>
           <div class="share-row">
-            <input type="text" readonly value="${escapeHtml(shareUrl)}" id="share-url-input" />
-            <button type="button" class="btn btn-secondary" id="btn-copy-link">Скопировать ссылку</button>
+            <input type="text" readonly value="${esc(shareUrl)}" />
+            <button type="button" class="btn btn-secondary" id="btn-copy">Скопировать ссылку</button>
           </div>
         </div>
 
-        <div class="lobby-field">
-          <label>Труппа (свободные роли займут боты)</label>
-          <div class="role-grid">
-            ${roles
-              .map((r) => {
-                const info = ROLE_INFO[r];
-                const occupant = room.players.find((p) => p.role === r);
-                const isMine = occupant?.id === room.youId;
-                const takenByOther = Boolean(occupant && !isMine);
+        <div class="field">
+          <label>Гонщики в комнате (${room.players.length}/8)</label>
+          <div class="player-list">
+            ${room.players
+              .map((p) => {
+                const v = VEHICLES[p.vehicle];
+                const teamBadge =
+                  room.mode === 'teams2v2'
+                    ? `<span class="team-pill t${p.team}">${p.team === 0 ? 'Синие' : 'Красные'}</span>`
+                    : '';
                 return `
-                  <button
-                    type="button"
-                    class="role-card ${isMine ? 'active' : ''} ${takenByOther ? 'taken' : ''}"
-                    data-role="${r}"
-                    ${takenByOther ? 'disabled' : ''}
-                  >
-                    <div class="role-title">${info.name}</div>
-                    <div class="role-occupant">
-                      ${occupant ? `👤 ${escapeHtml(occupant.name)}${occupant.isHost ? ' ★' : ''}` : '🤖 Займёт бот'}
-                    </div>
-                  </button>
+                  <div class="player-row">
+                    <span>${v.emoji} <b>${esc(p.name)}</b> ${p.isHost ? '★' : ''} ${teamBadge}</span>
+                    <span class="muted">${v.name}${p.connected ? '' : ' (откл.)'}</span>
+                  </div>
                 `;
               })
               .join('')}
           </div>
         </div>
 
-        ${this.errorText ? `<div class="lobby-error">${escapeHtml(this.errorText)}</div>` : ''}
+        <div class="field">
+          <label>Твоя самоделка</label>
+          <div class="vehicle-grid compact">
+            ${VEHICLE_LIST.map((id) => {
+              const v = VEHICLES[id];
+              return `
+                <button type="button" class="veh-card ${this.selectedVehicle === id ? 'active' : ''}" data-veh="${id}">
+                  <div class="veh-emoji">${v.emoji}</div>
+                  <div class="veh-name">${v.name}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
 
-        <div class="lobby-actions">
+        ${this.errorText ? `<div class="error-box">${esc(this.errorText)}</div>` : ''}
+
+        <div class="lobby-btns">
           ${
             isHost
-              ? `<button type="button" class="btn btn-primary btn-lg" id="btn-start-room">🎬 Начать спектакль</button>`
-              : `<div class="waiting-host-note">Ожидаем, пока хост начнёт спектакль...</div>`
+              ? `<button type="button" class="btn btn-primary btn-xl" id="btn-start">🏁 НАЧАТЬ ТУРНИР (5 ТРАСС)</button>`
+              : `<div class="waiting-note">Ждём, пока хост запустит спуск...</div>`
           }
-          <button type="button" class="btn btn-ghost" id="btn-leave-room">Выйти из комнаты</button>
+          <button type="button" class="btn btn-ghost" id="btn-leave">Выйти из комнаты</button>
         </div>
       </div>
     `;
 
-    this.root.querySelector('#btn-copy-link')?.addEventListener('click', () => {
+    this.root.querySelector('#btn-copy')?.addEventListener('click', (e) => {
       navigator.clipboard?.writeText(shareUrl).catch(() => {});
-      const btn = this.root.querySelector('#btn-copy-link') as HTMLButtonElement;
-      if (btn) btn.textContent = 'Скопировано!';
+      (e.currentTarget as HTMLButtonElement).textContent = 'Скопировано!';
     });
 
-    this.root.querySelectorAll<HTMLButtonElement>('.role-card:not([disabled])').forEach((btn) => {
+    this.root.querySelectorAll<HTMLButtonElement>('.veh-card').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const role = btn.dataset.role as RoleId;
-        this.selectedRole = role;
-        this.handlers.onSelectRole(role);
+        this.selectedVehicle = btn.dataset.veh as VehicleTypeId;
+        this.handlers.onSelectVehicle(this.selectedVehicle);
       });
     });
 
-    this.root.querySelector('#btn-start-room')?.addEventListener('click', () => {
+    this.root.querySelector('#btn-start')?.addEventListener('click', () => {
       this.handlers.onStartGame();
     });
 
-    this.root.querySelector('#btn-leave-room')?.addEventListener('click', () => {
+    this.root.querySelector('#btn-leave')?.addEventListener('click', () => {
       this.roomState = null;
       this.handlers.onLeaveRoom();
     });
   }
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

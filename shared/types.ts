@@ -1,268 +1,295 @@
-import type { StageMarkId } from './config.js';
+export type VehicleTypeId = 'bathtub' | 'sofa' | 'cart' | 'coffin';
+export type GadgetId = 'rocket' | 'mine' | 'shockwave' | 'harpoon' | 'nitro' | 'laser';
+export type UpgradeId =
+  | 'ram_plow'
+  | 'glider_wings'
+  | 'turbo_jet'
+  | 'steel_cage'
+  | 'spring_wheels'
+  | 'magnet_crate'
+  | 'spike_bumpers'
+  | 'double_boost';
 
-export type RoleId = 'stage_manager' | 'lighting' | 'props';
-export type LightColorId = 'warm' | 'cold' | 'red';
-export type PropId = 'dagger' | 'bouquet' | 'skull' | 'letter' | 'chalice' | 'crown';
-export type DoorId = 'left' | 'right';
-export type SceneTone = 'tragedy' | 'comedy';
-export type ActorId = 'actorA' | 'actorB';
+export type GameMode = 'ffa' | 'duel' | 'teams2v2';
+export type TeamId = 0 | 1; // 0 = Синие, 1 = Красные (для 2v2)
+export type BiomeId = 'alpine' | 'rooftops' | 'canyon' | 'ice' | 'volcano';
+export type PartSlot = 'wheelFL' | 'wheelFR' | 'wheelRL' | 'wheelRR' | 'roof';
 
-export interface ActorDef {
-  id: ActorId;
-  name: string;
-  costumeHex: string;
-  startMark: StageMarkId;
-}
+// --- Описание трассы (JSON) ---
 
-export interface ScriptBeat {
-  id: string;
-  time: number; // секунды от начала сцены
-  actor: ActorId;
-  mark?: StageMarkId;
-  line?: string;
-  lineDuration?: number;
-}
-
-export interface CueDef {
-  id: string;
-  type: 'LIGHT' | 'PROP';
-  time: number; // секунды от начала сцены
-  label: string;
-  // Для LIGHT
-  targetActor?: ActorId;
-  color?: LightColorId;
-  duration?: number; // сколько секунд нужно держать свет
-  window?: number; // общее окно времени на выполнение cue
-  // Для PROP
-  prop?: PropId;
-  door?: DoorId;
-  recipient?: ActorId;
-  // Награда/штраф
-  reward?: number;
-  penalty?: number;
-}
-
-export interface ChaosDef {
-  id: string;
-  type: 'ACTOR_FORGOT' | 'PROP_LOST' | 'ACTOR_IMPROV';
-  time: number; // базовое время в секундах от начала сцены
-  jitter?: number; // случайный сдвиг +/- секунд по seed
-  actor?: ActorId;
-  prop?: PropId;
-  improvMark?: StageMarkId;
-}
-
-export interface SceneDef {
-  id: string;
-  title: string;
-  tone: SceneTone;
-  duration: number;
-  beats: ScriptBeat[];
-  cues: CueDef[];
-  chaos: ChaosDef[];
-}
-
-export interface ActDef {
-  id: string;
-  title: string;
-  subtitle: string;
-  actors: ActorDef[];
-  scenes: SceneDef[];
-}
-
-// --- Живое состояние игры ---
-
-export interface ActorState {
-  id: ActorId;
-  name: string;
-  costumeHex: string;
+export interface TrackRamp {
   x: number;
   z: number;
-  targetX: number;
-  targetZ: number;
-  targetMark: StageMarkId;
-  line: string | null;
-  lineTimer: number;
-  heldProp: PropId | null;
-  heldPropFunny: boolean;
-  heldPropTimer: number;
-  forgotText: boolean;
-  improvActive: boolean;
+  width: number;
+  length: number;
+  height: number; // высота подъёма в конце трамплина
+  launchVy: number; // вертикальный импульс
 }
 
-export interface SpotlightState {
+export interface TrackBoostPad {
+  x: number;
+  z: number;
+  width: number;
+  length: number;
+}
+
+export interface TrackObstacle {
+  id: string;
+  kind: 'barrel' | 'boulder' | 'pillar' | 'sweeper';
   x: number;
   z: number;
   radius: number;
-  color: LightColorId;
-  onTarget: boolean;
+  // Для sweeper (маятник/вращающаяся балка)
+  swingRange?: number;
+  swingSpeed?: number;
+  phase?: number;
 }
 
-export interface PropDelivery {
-  prop: PropId;
-  door: DoorId;
-  remainingSec: number;
-  totalSec: number;
+export interface TrackGap {
+  zStart: number;
+  zEnd: number;
+  // Проём может быть на всю ширину (нужен трамплин) или сбоку (узкий мост по центру/сбоку)
+  bridgeX?: number;
+  bridgeWidth?: number;
 }
 
-export interface ActiveCueState {
+export interface TrackIceZone {
+  zStart: number;
+  zEnd: number;
+}
+
+export interface TrackCrateSpot {
   id: string;
-  type: 'LIGHT' | 'PROP';
-  label: string;
-  sceneIndex: number;
-  startTime: number;
-  deadline: number;
-  // LIGHT
-  targetActor?: ActorId;
-  color?: LightColorId;
-  requiredHoldSec?: number;
-  heldSec: number;
-  // PROP
-  prop?: PropId;
-  door?: DoorId;
-  recipient?: ActorId;
-  // Метаданные
-  reward: number;
-  penalty: number;
-  status: 'active' | 'done' | 'failed' | 'skipped';
+  x: number;
+  z: number;
 }
 
-export interface ActiveChaosState {
+export interface TrackDef {
   id: string;
-  type: 'ACTOR_FORGOT' | 'PROP_LOST' | 'ACTOR_IMPROV';
-  actor?: ActorId;
-  prop?: PropId;
-  improvMark?: StageMarkId;
-  message: string;
+  name: string;
+  subtitle: string;
+  biome: BiomeId;
+  length: number; // дистанция до финиша по Z (м)
+  halfWidth: number; // полуширина трассы по X
+  slope: number; // уклон вниз (tan угла, например 0.22)
+  hasGuardrails: boolean; // есть ли бортики (false = можно выбить в пропасть!)
+  ramps: TrackRamp[];
+  boostPads: TrackBoostPad[];
+  obstacles: TrackObstacle[];
+  gaps: TrackGap[];
+  iceZones: TrackIceZone[];
+  crates: TrackCrateSpot[];
 }
 
-export interface RadioMessage {
+// --- Ввод игрока ---
+
+export interface PlayerInput {
+  throttle: number; // -1..1 (W/S)
+  steer: number; // -1..1 (A/D)
+  useGadget: boolean; // E / ЛКМ / Shift
+  jump: boolean; // Space (с пружинными колёсами)
+  drift: boolean; // Shift / Ctrl
+}
+
+// --- Живое состояние симуляции ---
+
+export interface RacerState {
+  id: string;
+  name: string;
+  isBot: boolean;
+  team: TeamId | null;
+  vehicle: VehicleTypeId;
+  colorHex: string;
+
+  // Позиция и физика
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number; // угол поворота по Y
+  pitch: number; // наклон носа
+  roll: number; // крен при дрифте/поломке
+  grounded: boolean;
+
+  // Состояние тачки и разрушение
+  hp: number;
+  maxHp: number;
+  brokenParts: PartSlot[];
+  respawnTimer: number;
+  invulnTimer: number;
+  boostTimer: number;
+  nitroTimer: number;
+  stunTimer: number;
+  autoBoostTimer: number;
+
+  // Боевой гаджет и апгрейды
+  gadget: GadgetId | null;
+  upgrades: UpgradeId[];
+
+  // Гонка и счёт
+  place: number; // 1..N
+  finished: boolean;
+  finishTime: number | null;
+  finishOrder: number | null;
+  score: number;
+  kills: number;
+}
+
+export interface ProjectileState {
+  id: number;
+  ownerId: string;
+  kind: 'rocket';
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+}
+
+export interface MineState {
+  id: number;
+  ownerId: string;
+  x: number;
+  y: number;
+  z: number;
+  armedTimer: number;
+}
+
+export interface LaserStrikeState {
+  id: number;
+  ownerId: string;
+  targetId: string;
+  x: number;
+  y: number;
+  z: number;
+  warnTimer: number; // >0 предупреждение, <=0 выстрел
+  fired: boolean;
+}
+
+export interface HarpoonBeamState {
+  id: number;
+  fromId: string;
+  toId: string;
+  timer: number;
+}
+
+export interface CrateLiveState {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  respawnTimer: number; // 0 = доступен
+}
+
+export type GameEventType =
+  | 'explosion'
+  | 'part_break'
+  | 'gadget_pickup'
+  | 'rocket_fire'
+  | 'mine_drop'
+  | 'shockwave'
+  | 'harpoon'
+  | 'laser_warn'
+  | 'laser_fire'
+  | 'boost'
+  | 'ram'
+  | 'finish'
+  | 'countdown'
+  | 'go'
+  | 'draft_pick';
+
+export interface GameEvent {
   id: number;
   time: number;
-  sender: string;
-  role: RoleId | 'system';
-  text: string;
-  urgent?: boolean;
-}
-
-export type AudienceReactionType =
-  | 'applause'
-  | 'laugh'
-  | 'cough'
-  | 'gasp'
-  | 'gong'
-  | 'door'
-  | 'knock'
-  | 'radio';
-
-export interface AudienceEvent {
-  id: number;
-  time: number;
-  type: AudienceReactionType;
-  intensity: number; // 0.2..1.0
+  type: GameEventType;
+  x: number;
+  y: number;
+  z: number;
+  racerId?: string;
+  part?: PartSlot;
   text?: string;
 }
 
-export interface MomentLogEntry {
+export interface DraftChoiceState {
+  racerId: string;
+  options: UpgradeId[];
+  picked: UpgradeId | null;
+}
+
+export interface KillFeedEntry {
+  id: number;
   time: number;
-  sceneTitle: string;
-  delta: number; // изменение веры зала
-  description: string;
-  role: RoleId | 'general';
-}
-
-export interface RoleStats {
-  completed: number;
-  failed: number;
-  accuracy: number; // 0..100
-}
-
-export interface GameSummary {
-  victory: boolean;
-  finalFaith: number;
-  stars: number; // 1..5
-  bestMoment: MomentLogEntry | null;
-  worstMoment: MomentLogEntry | null;
-  roleStats: Record<RoleId, RoleStats>;
-  durationSec: number;
-}
-
-export interface UpcomingScriptItem {
-  id: string;
-  inSeconds: number;
-  kind: 'beat' | 'cue' | 'scene_end';
   text: string;
-  cueType?: 'LIGHT' | 'PROP';
-  urgent?: boolean;
+  kind: 'hit' | 'finish' | 'laser' | 'info';
 }
+
+export type MatchPhase =
+  | 'lobby'
+  | 'countdown'
+  | 'racing'
+  | 'round_end'
+  | 'draft'
+  | 'tournament_end';
 
 export interface GameSnapshot {
-  phase: 'lobby' | 'waiting_go' | 'playing' | 'finished';
-  actTitle: string;
-  actTime: number; // прошедшее время акта (сек)
-  totalActDuration: number;
-  sceneIndex: number;
-  sceneCount: number;
-  sceneTitle: string;
-  sceneTone: SceneTone;
-  sceneTime: number;
-  sceneDuration: number;
-  waitingGoTimer: number; // сколько помреж уже тянет с «ПОШЁЛ»
-  faith: number; // 0..100
-  audienceCount: number; // 0..100% оставшихся зрителей
-  actors: Record<ActorId, ActorState>;
-  spotlight: SpotlightState;
-  activeCues: ActiveCueState[];
-  activeChaos: ActiveChaosState[];
-  lostProps: PropId[];
-  spareSearchProp: PropId | null;
-  spareSearchProgress: number; // 0..1
-  deliveries: PropDelivery[];
-  prompterCooldown: number;
-  doorAnim: Record<DoorId, number>; // 0..1 открытие двери
-  radio: RadioMessage[];
-  recentEvents: AudienceEvent[]; // события звука/реакции за последний тик/сек
-  upcomingScript: UpcomingScriptItem[]; // 30-секундная лента для помрежа
-  summary: GameSummary | null;
+  phase: MatchPhase;
+  paused: boolean;
+  mode: GameMode;
+  roundIndex: number; // 0..4
+  totalRounds: number;
+  trackId: string;
+  trackName: string;
+  trackLength: number;
+  phaseTimer: number;
+  raceTime: number;
+  racers: RacerState[];
+  crates: CrateLiveState[];
+  projectiles: ProjectileState[];
+  mines: MineState[];
+  lasers: LaserStrikeState[];
+  harpoons: HarpoonBeamState[];
+  draftChoices: DraftChoiceState[];
+  teamScores: [number, number];
+  events: GameEvent[];
+  feed: KillFeedEntry[];
 }
 
-// --- Ввод игроков ---
-
-export type PlayerAction =
-  | { type: 'SPOT_MOVE'; x: number; z: number }
-  | { type: 'SPOT_RADIUS'; radius: number }
-  | { type: 'SPOT_COLOR'; color: LightColorId }
-  | { type: 'PROP_DELIVER'; prop: PropId; door: DoorId }
-  | { type: 'PROP_SPARE_HOLD'; prop: PropId | null; holding: boolean }
-  | { type: 'SM_GO' }
-  | { type: 'SM_PROMPTER' }
-  | { type: 'SM_SKIP_CUE' }
-  | { type: 'RADIO_MSG'; text: string; urgent?: boolean };
-
-// --- Сетевой протокол (WS) ---
+// --- Сетевой протокол ---
 
 export interface LobbyPlayer {
   id: string;
   name: string;
-  role: RoleId | null;
+  vehicle: VehicleTypeId;
+  team: TeamId;
   isHost: boolean;
+  connected: boolean;
 }
 
 export interface RoomStateMsg {
   type: 'ROOM_STATE';
   code: string;
+  mode: GameMode;
+  botCount: number;
   players: LobbyPlayer[];
   started: boolean;
   youId: string;
+  token: string;
 }
 
 export type ClientToServerMsg =
-  | { type: 'CREATE_ROOM'; name: string; role: RoleId }
-  | { type: 'JOIN_ROOM'; code: string; name: string; role?: RoleId }
-  | { type: 'SELECT_ROLE'; role: RoleId }
+  | { type: 'CREATE_ROOM'; name: string; vehicle: VehicleTypeId; mode: GameMode; botCount: number }
+  | { type: 'JOIN_ROOM'; code: string; name: string; vehicle: VehicleTypeId }
+  | { type: 'RECONNECT_ROOM'; code: string; token: string }
+  | { type: 'SELECT_VEHICLE'; vehicle: VehicleTypeId }
+  | { type: 'SELECT_MODE'; mode: GameMode; botCount: number }
   | { type: 'START_GAME' }
   | { type: 'RESTART_GAME' }
-  | { type: 'ACTION'; action: PlayerAction };
+  | { type: 'INPUT'; input: PlayerInput }
+  | { type: 'PICK_UPGRADE'; upgrade: UpgradeId };
 
 export type ServerToClientMsg =
   | RoomStateMsg
