@@ -1,0 +1,431 @@
+{
+  "id": "act1",
+  "title": "Акт I: Тени и короны",
+  "subtitle": "Премьера в Большом Закулисье",
+  "actors": [
+    {
+      "id": "actorA",
+      "name": "Граф Орлов",
+      "costumeHex": "#c89d66",
+      "startMark": "left"
+    },
+    {
+      "id": "actorB",
+      "name": "Графиня Лиза",
+      "costumeHex": "#a8566e",
+      "startMark": "right"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "scene1",
+      "title": "Сцена 1: Клятва у трона",
+      "tone": "tragedy",
+      "duration": 58,
+      "beats": [
+        {
+          "id": "s1_b1",
+          "time": 1,
+          "actor": "actorA",
+          "mark": "center",
+          "line": "Ночь накрыла замок... Но клятва ещё жива!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s1_b2",
+          "time": 7,
+          "actor": "actorB",
+          "mark": "upstage_right",
+          "line": "Граф, оставьте клинок! За стенами нас ждут.",
+          "lineDuration": 5
+        },
+        {
+          "id": "s1_b3",
+          "time": 15,
+          "actor": "actorA",
+          "mark": "door_left",
+          "line": "Подайте мне тайное письмо — в нём разгадка!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s1_b4",
+          "time": 24,
+          "actor": "actorB",
+          "mark": "downstage",
+          "line": "Боже... печать сломана. Мы обречены!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s1_b5",
+          "time": 34,
+          "actor": "actorA",
+          "mark": "upstage_left",
+          "line": "Тогда судьбу решит сталь...",
+          "lineDuration": 4.5
+        },
+        {
+          "id": "s1_b6",
+          "time": 42,
+          "actor": "actorB",
+          "mark": "door_right",
+          "line": "Нет! Корона принадлежит не вам, а народу!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s1_b7",
+          "time": 50,
+          "actor": "actorA",
+          "mark": "center",
+          "line": "Пусть занавес скроет нашу беду...",
+          "lineDuration": 5
+        }
+      ],
+      "cues": [
+        {
+          "id": "s1_c1",
+          "type": "LIGHT",
+          "time": 5,
+          "label": "Тёплый свет на Графа Орлова",
+          "targetActor": "actorA",
+          "color": "warm",
+          "duration": 4,
+          "window": 10,
+          "reward": 4,
+          "penalty": 6
+        },
+        {
+          "id": "s1_c2",
+          "type": "PROP",
+          "time": 17,
+          "label": "Письмо в левую дверь (Граф)",
+          "prop": "letter",
+          "door": "left",
+          "recipient": "actorA",
+          "reward": 5,
+          "penalty": 7
+        },
+        {
+          "id": "s1_c3",
+          "type": "LIGHT",
+          "time": 27,
+          "label": "Холодный свет на Графиню Лизу",
+          "targetActor": "actorB",
+          "color": "cold",
+          "duration": 4,
+          "window": 10,
+          "reward": 4,
+          "penalty": 6
+        },
+        {
+          "id": "s1_c4",
+          "type": "PROP",
+          "time": 44,
+          "label": "Корона в правую дверь (Графиня)",
+          "prop": "crown",
+          "door": "right",
+          "recipient": "actorB",
+          "reward": 5,
+          "penalty": 7
+        }
+      ],
+      "chaos": [
+        {
+          "id": "s1_ch1",
+          "type": "ACTOR_FORGOT",
+          "time": 32,
+          "jitter": 3,
+          "actor": "actorA"
+        }
+      ]
+    },
+    {
+      "id": "scene2",
+      "title": "Сцена 2: Переполох на балу",
+      "tone": "comedy",
+      "duration": 60,
+      "beats": [
+        {
+          "id": "s2_b1",
+          "time": 1,
+          "actor": "actorB",
+          "mark": "center",
+          "line": "Ах, бал в разгаре! Где же мой кавалер?",
+          "lineDuration": 5
+        },
+        {
+          "id": "s2_b2",
+          "time": 8,
+          "actor": "actorA",
+          "mark": "door_left",
+          "line": "Я нёс вам цветы... если только не перепутал свёрток!",
+          "lineDuration": 5.5
+        },
+        {
+          "id": "s2_b3",
+          "time": 18,
+          "actor": "actorB",
+          "mark": "left",
+          "line": "Граф, вы сегодня удивительно неуклюжи!",
+          "lineDuration": 4.5
+        },
+        {
+          "id": "s2_b4",
+          "time": 26,
+          "actor": "actorA",
+          "mark": "right",
+          "line": "Это всё шампанское и коварный паркет!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s2_b5",
+          "time": 35,
+          "actor": "actorB",
+          "mark": "door_right",
+          "line": "Поднимем же чашу за самый странный вечер!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s2_b6",
+          "time": 45,
+          "actor": "actorA",
+          "mark": "downstage",
+          "line": "Танцуют все! Даже тени за кулисами!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s2_b7",
+          "time": 53,
+          "actor": "actorB",
+          "mark": "upstage_left",
+          "line": "За кулисами сегодня творятся чудеса!",
+          "lineDuration": 4.5
+        }
+      ],
+      "cues": [
+        {
+          "id": "s2_c1",
+          "type": "LIGHT",
+          "time": 4,
+          "label": "Тёплый свет на Графиню Лизу",
+          "targetActor": "actorB",
+          "color": "warm",
+          "duration": 3.5,
+          "window": 9,
+          "reward": 4,
+          "penalty": 5
+        },
+        {
+          "id": "s2_c2",
+          "type": "PROP",
+          "time": 11,
+          "label": "Букет в левую дверь (Граф)",
+          "prop": "bouquet",
+          "door": "left",
+          "recipient": "actorA",
+          "reward": 5,
+          "penalty": 6
+        },
+        {
+          "id": "s2_c3",
+          "type": "LIGHT",
+          "time": 24,
+          "label": "Тёплый свет на Графа Орлова",
+          "targetActor": "actorA",
+          "color": "warm",
+          "duration": 4,
+          "window": 10,
+          "reward": 4,
+          "penalty": 6
+        },
+        {
+          "id": "s2_c4",
+          "type": "PROP",
+          "time": 37,
+          "label": "Чаша в правую дверь (Графиня)",
+          "prop": "chalice",
+          "door": "right",
+          "recipient": "actorB",
+          "reward": 5,
+          "penalty": 6
+        },
+        {
+          "id": "s2_c5",
+          "type": "LIGHT",
+          "time": 46,
+          "label": "Красный свет на Графа Орлова",
+          "targetActor": "actorA",
+          "color": "red",
+          "duration": 3.5,
+          "window": 9,
+          "reward": 5,
+          "penalty": 6
+        }
+      ],
+      "chaos": [
+        {
+          "id": "s2_ch1",
+          "type": "PROP_LOST",
+          "time": 21,
+          "jitter": 3,
+          "prop": "chalice"
+        },
+        {
+          "id": "s2_ch2",
+          "type": "ACTOR_IMPROV",
+          "time": 25,
+          "jitter": 2,
+          "actor": "actorA",
+          "improvMark": "upstage_left"
+        }
+      ]
+    },
+    {
+      "id": "scene3",
+      "title": "Сцена 3: Роковая чаша",
+      "tone": "tragedy",
+      "duration": 62,
+      "beats": [
+        {
+          "id": "s3_b1",
+          "time": 1,
+          "actor": "actorA",
+          "mark": "upstage_left",
+          "line": "Быть или не быть... бедный Йорик!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s3_b2",
+          "time": 9,
+          "actor": "actorA",
+          "mark": "door_left",
+          "line": "Взгляните на этот череп, графиня!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s3_b3",
+          "time": 19,
+          "actor": "actorB",
+          "mark": "center",
+          "line": "Холод пробирает до костей... Кто погасил свечи?",
+          "lineDuration": 5
+        },
+        {
+          "id": "s3_b4",
+          "time": 29,
+          "actor": "actorA",
+          "mark": "right",
+          "line": "Вы прятали правду слишком долго!",
+          "lineDuration": 4.5
+        },
+        {
+          "id": "s3_b5",
+          "time": 38,
+          "actor": "actorB",
+          "mark": "door_right",
+          "line": "Тогда возьмите кинжал и покончим с этим!",
+          "lineDuration": 5
+        },
+        {
+          "id": "s3_b6",
+          "time": 47,
+          "actor": "actorA",
+          "mark": "downstage",
+          "line": "О, рок жестокий! Падает занавес...",
+          "lineDuration": 5
+        },
+        {
+          "id": "s3_b7",
+          "time": 55,
+          "actor": "actorB",
+          "mark": "center",
+          "line": "Тишина... спектакль окончен.",
+          "lineDuration": 5
+        }
+      ],
+      "cues": [
+        {
+          "id": "s3_c1",
+          "type": "PROP",
+          "time": 10,
+          "label": "Череп в левую дверь (Граф)",
+          "prop": "skull",
+          "door": "left",
+          "recipient": "actorA",
+          "reward": 5,
+          "penalty": 8
+        },
+        {
+          "id": "s3_c2",
+          "type": "LIGHT",
+          "time": 20,
+          "label": "Холодный свет на Графиню Лизу",
+          "targetActor": "actorB",
+          "color": "cold",
+          "duration": 4,
+          "window": 10,
+          "reward": 5,
+          "penalty": 7
+        },
+        {
+          "id": "s3_c3",
+          "type": "LIGHT",
+          "time": 30,
+          "label": "Красный свет на Графа Орлова",
+          "targetActor": "actorA",
+          "color": "red",
+          "duration": 4,
+          "window": 10,
+          "reward": 5,
+          "penalty": 8
+        },
+        {
+          "id": "s3_c4",
+          "type": "PROP",
+          "time": 40,
+          "label": "Кинжал в правую дверь (Графиня)",
+          "prop": "dagger",
+          "door": "right",
+          "recipient": "actorB",
+          "reward": 6,
+          "penalty": 9
+        },
+        {
+          "id": "s3_c5",
+          "type": "LIGHT",
+          "time": 48,
+          "label": "Тёплый свет на Графа Орлова (финал)",
+          "targetActor": "actorA",
+          "color": "warm",
+          "duration": 4.5,
+          "window": 10,
+          "reward": 6,
+          "penalty": 9
+        }
+      ],
+      "chaos": [
+        {
+          "id": "s3_ch1",
+          "type": "PROP_LOST",
+          "time": 24,
+          "jitter": 3,
+          "prop": "dagger"
+        },
+        {
+          "id": "s3_ch2",
+          "type": "ACTOR_FORGOT",
+          "time": 34,
+          "jitter": 2,
+          "actor": "actorB"
+        },
+        {
+          "id": "s3_ch3",
+          "type": "ACTOR_IMPROV",
+          "time": 48,
+          "jitter": 2,
+          "actor": "actorA",
+          "improvMark": "right"
+        }
+      ]
+    }
+  ]
+}
