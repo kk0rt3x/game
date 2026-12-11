@@ -122,6 +122,8 @@ export class DownhillEngine {
         pitch: 0,
         roll: 0,
         grounded: true,
+        airTime: 0,
+        doingTrick: false,
         hp: Math.round(GAME_CONFIG.MAX_HP * v.hpMult),
         maxHp: Math.round(GAME_CONFIG.MAX_HP * v.hpMult),
         brokenParts: [],
@@ -223,6 +225,8 @@ export class DownhillEngine {
       r.pitch = -Math.atan(this.track.slope);
       r.roll = 0;
       r.grounded = true;
+      r.airTime = 0;
+      r.doingTrick = false;
       r.maxHp = Math.round(GAME_CONFIG.MAX_HP * vDef.hpMult * hpMult);
       r.hp = r.maxHp;
       r.brokenParts = [];
@@ -513,10 +517,14 @@ export class DownhillEngine {
 
     r.vx = r.vx * Math.pow(grip, dt * 20) + targetVx * (1 - Math.pow(grip, dt * 20));
 
-    // Прыжок с пружинными колёсами
-    if (input.jump && r.grounded && hasSprings) {
-      r.vy = GAME_CONFIG.JUMP_VELOCITY;
-      r.grounded = false;
+    // Прыжок с пружинными колёсами ИЛИ трюк в воздухе на [Space]
+    if (input.jump) {
+      if (r.grounded && hasSprings) {
+        r.vy = GAME_CONFIG.JUMP_VELOCITY;
+        r.grounded = false;
+      } else if (!r.grounded && r.airTime > 0.12 && !r.doingTrick) {
+        r.doingTrick = true;
+      }
     }
 
     // Интеграция позиции
@@ -544,10 +552,20 @@ export class DownhillEngine {
     const surfY = getSurfaceY(this.track, r.x, r.z);
     const rampHit = findRampAt(this.track, r.x, r.z);
 
+    const wasGrounded = r.grounded;
     if (surfY !== null && r.y <= surfY + 0.15 && r.vy <= 6) {
       r.y = surfY;
       r.grounded = true;
       r.vy = -r.vz * this.track.slope;
+
+      // Приземление после полёта / трюка -> бонус-нитро!
+      if (!wasGrounded && (r.airTime >= 0.85 || r.doingTrick)) {
+        const dur = (r.doingTrick ? 1.5 : 1.05) * (hasDoubleBoost ? 1.45 : 1.0);
+        r.boostTimer = Math.max(r.boostTimer, dur);
+        this.emitEvent('trick', r.x, r.y + 0.8, r.z, r.id, undefined, r.doingTrick ? 'БОЧКА! +НИТРО' : 'ТРЮК! +НИТРО');
+      }
+      r.airTime = 0;
+      r.doingTrick = false;
 
       // Сход с вершины трамплина -> полёт!
       if (rampHit && rampHit.t > 0.82) {
@@ -557,6 +575,7 @@ export class DownhillEngine {
       }
     } else if (surfY === null || r.y > surfY + 0.25) {
       r.grounded = false;
+      r.airTime += dt;
     }
 
     // Ускорительные плиты

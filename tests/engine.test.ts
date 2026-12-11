@@ -66,8 +66,25 @@ describe('Scrap Downhill — /shared simulation', () => {
     }
   });
 
-  it('stress-tests 20 seeds of full 5-round bot tournaments without hangs or NaN', () => {
-    for (let seed = 1; seed <= 20; seed++) {
+  it('completes a 1v1 duel 5-round tournament cleanly', () => {
+    const setups = DownhillEngine.createSoloSetups('Дуэлянт', 'cart', 'duel', 1, 555);
+    expect(setups.length).toBe(2);
+    setups[0].isBot = true;
+    const engine = new DownhillEngine(setups, 'duel', 555);
+    const bots = new DownhillBotAI(556);
+
+    for (let i = 0; i < 12000 && !engine.isFinished(); i++) {
+      bots.tick(engine, GAME_CONFIG.TICK_DT);
+      engine.tick(GAME_CONFIG.TICK_DT);
+    }
+
+    const snap = engine.getSnapshot();
+    expect(snap.phase).toBe('tournament_end');
+    expect(snap.racers[0].score + snap.racers[1].score).toBeGreaterThanOrEqual(70);
+  });
+
+  it('stress-tests 30 seeds of full 5-round bot tournaments without hangs or NaN', () => {
+    for (let seed = 1; seed <= 30; seed++) {
       const setups = [
         { id: 'b1', name: 'A', vehicle: 'bathtub' as const, isBot: true },
         { id: 'b2', name: 'B', vehicle: 'sofa' as const, isBot: true },

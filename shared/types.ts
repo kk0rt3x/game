@@ -112,6 +112,8 @@ export interface RacerState {
   pitch: number; // наклон носа
   roll: number; // крен при дрифте/поломке
   grounded: boolean;
+  airTime: number;
+  doingTrick: boolean;
 
   // Состояние тачки и разрушение
   hp: number;
@@ -200,7 +202,8 @@ export type GameEventType =
   | 'finish'
   | 'countdown'
   | 'go'
-  | 'draft_pick';
+  | 'draft_pick'
+  | 'trick';
 
 export interface GameEvent {
   id: number;

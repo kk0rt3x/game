@@ -547,6 +547,69 @@ select:focus {
   text-shadow: 0 3px 14px rgba(0, 0, 0, 0.9);
 }
 
+.speed-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 58%, rgba(255, 130, 40, 0.38) 100%);
+}
+
+.laser-warn {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 20px;
+  border-radius: 12px;
+  background: rgba(230, 35, 55, 0.94);
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  box-shadow: 0 0 28px rgba(255, 40, 60, 0.9);
+  animation: pulseGadget 0.3s infinite alternate;
+}
+
+.action-toast {
+  position: fixed;
+  bottom: 118px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(15, 22, 40, 0.92);
+  border: 2px solid var(--cyan);
+  color: var(--gold);
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+}
+
+.mini-standings {
+  margin-top: 12px;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 20px;
+  border-radius: 14px;
+  background: rgba(12, 16, 28, 0.88);
+  border: 1px solid var(--border);
+  min-width: 280px;
+}
+
+.mini-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  font-size: 16px;
+}
+
+.mini-row span {
+  color: var(--gold);
+  font-weight: 800;
+}
+
 .hud-bottom {
   display: flex;
   justify-content: space-between;
@@ -822,8 +885,37 @@ select:focus {
   .draft-grid {
     grid-template-columns: 1fr;
   }
+  .hud-top {
+    grid-template-columns: 1fr auto;
+    padding: 8px 10px;
+  }
+  .hud-progress-wrap,
+  .hud-top-right input[type='range'],
+  .track-name {
+    display: none;
+  }
   .hud-bottom {
-    flex-direction: column;
-    align-items: stretch;
+    padding: 8px;
+    gap: 8px;
+  }
+  .integrity-box {
+    width: auto;
+    flex: 1;
+    padding: 8px 10px;
+  }
+  .gadget-slot {
+    min-width: 0;
+    flex: 1.2;
+    padding: 8px 10px;
+  }
+  .gadget-sub {
+    display: none;
+  }
+  .speed-box {
+    min-width: 90px;
+    padding: 8px 10px;
+  }
+  .speed-big {
+    font-size: 24px;
   }
 }

@@ -321,30 +321,31 @@ export class DownhillScene {
       }
     }
 
-    // Ящики с боевыми гаджетами
-    const crateGeo = new THREE.BoxGeometry(2.1, 2.1, 2.1);
+    // Ящики с боевыми гаджетами (процедурная текстура со знаком «?»)
+    const crateGeo = new THREE.BoxGeometry(2.2, 2.2, 2.2);
+    const crateTex = this.createCrateTexture();
     const crateMat = new THREE.MeshStandardMaterial({
-      color: 0xffc300,
-      emissive: 0x553300,
-      roughness: 0.3,
+      map: crateTex,
+      emissive: 0x442b00,
+      roughness: 0.25,
     });
     for (const c of track.crates) {
       const mesh = new THREE.Mesh(crateGeo, crateMat);
-      mesh.position.set(c.x, getBaseSlopeY(track, c.z) + 1.3, c.z);
+      mesh.position.set(c.x, getBaseSlopeY(track, c.z) + 1.35, c.z);
       this.trackGroup.add(mesh);
       this.crateMeshes.set(c.id, mesh);
     }
 
-    // Финишные ворота
+    // Финишные ворота (шашечка)
     const finY = getBaseSlopeY(track, track.length);
     const gateMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    const bannerMat = new THREE.MeshBasicMaterial({ color: 0xffd15c });
+    const bannerMat = new THREE.MeshBasicMaterial({ map: this.createCheckerTexture() });
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(1.4, 14, 1.4), gateMat);
       post.position.set(side * (track.halfWidth + 1), finY + 7, track.length);
       this.trackGroup.add(post);
     }
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 3.5, 2.8, 1.6), bannerMat);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 3.5, 3.0, 1.6), bannerMat);
     topBar.position.set(0, finY + 13, track.length);
     this.trackGroup.add(topBar);
 
@@ -389,13 +390,21 @@ export class DownhillScene {
       }
     }
 
-    // Лавовое дно на вулкане
+    // Широкий рельефный склон / фон под декорациями (заземляет деревья, скалы и кристаллы)
     if (pal.abyss !== null) {
       const lavaMat = new THREE.MeshBasicMaterial({ color: pal.abyss });
       const lava = new THREE.Mesh(new THREE.PlaneGeometry(240, track.length + 300), lavaMat);
       lava.rotation.x = -Math.PI / 2 + Math.atan(track.slope);
       lava.position.set(0, getBaseSlopeY(track, track.length * 0.5) - 24, track.length * 0.5);
       this.trackGroup.add(lava);
+    } else if (track.biome === 'alpine' || track.biome === 'ice' || track.biome === 'canyon') {
+      const groundColor =
+        track.biome === 'alpine' ? 0xdbe9f4 : track.biome === 'ice' ? 0x1b3b64 : 0x9c4a26;
+      const groundMat = new THREE.MeshStandardMaterial({ color: groundColor, roughness: 0.95 });
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, track.length + 320), groundMat);
+      ground.rotation.x = -Math.PI / 2 + Math.atan(track.slope);
+      ground.position.set(0, getBaseSlopeY(track, track.length * 0.5) - 2.3, track.length * 0.5);
+      this.trackGroup.add(ground);
     }
   }
 
@@ -414,6 +423,26 @@ export class DownhillScene {
 
     // Уникальная форма каждой из 4 самоделок
     const roof = this.buildChassisMesh(racer.vehicle, bodyGroup, mainMat, accentMat);
+
+    // Смешной водитель в шлеме внутри тачки
+    const driver = new THREE.Group();
+    const torso = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.28, 0.35, 4, 8),
+      new THREE.MeshStandardMaterial({ color: 0x262a36, roughness: 0.7 }),
+    );
+    torso.position.set(0, 1.55, -0.2);
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 10, 10),
+      new THREE.MeshStandardMaterial({ color: racer.colorHex, roughness: 0.3 }),
+    );
+    helmet.position.set(0, 2.02, -0.2);
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.16, 0.2),
+      new THREE.MeshBasicMaterial({ color: 0x38e8ff }),
+    );
+    visor.position.set(0, 2.04, 0.04);
+    driver.add(torso, helmet, visor);
+    bodyGroup.add(driver);
 
     // 4 отваливающихся колеса
     const wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.42, 10);
@@ -732,11 +761,26 @@ export class DownhillScene {
     vis.root.position.y += (r.y - vis.root.position.y) * Math.min(1, dt * 18);
     vis.root.position.z += (r.z - vis.root.position.z) * Math.min(1, dt * 18);
 
-    vis.bodyGroup.rotation.set(r.pitch, r.yaw, r.roll);
+    const trickSpin = r.doingTrick ? this.clock * 14 : 0;
+    vis.bodyGroup.rotation.set(r.pitch, r.yaw, r.roll + trickSpin);
 
-    // Скрываем отвалившиеся детали
+    // Скрываем отвалившиеся детали и крутим уцелевшие колёса
     for (const slot of Object.keys(vis.parts) as PartSlot[]) {
-      vis.parts[slot].visible = !r.brokenParts.includes(slot);
+      const intact = !r.brokenParts.includes(slot);
+      vis.parts[slot].visible = intact;
+      if (intact && slot !== 'roof') {
+        vis.parts[slot].rotation.x += r.vz * dt * 0.9;
+      }
+    }
+
+    // Искры при дрифте и дым из повреждённой тачки
+    if (r.respawnTimer <= 0 && !r.finished) {
+      if (r.grounded && Math.abs(r.vx) > 9 && Math.random() < 0.45) {
+        this.spawnBurst(r.x, r.y + 0.3, r.z - 1.4, 0xffd15c, 1, 5, 0.22);
+      }
+      if (r.hp < r.maxHp * 0.55 && Math.random() < 0.35) {
+        this.spawnBurst(r.x, r.y + 1.4, r.z + 0.5, 0x3b3f4a, 1, 4, 0.38);
+      }
     }
 
     // Показываем установленные рогалик-апгрейды
@@ -926,6 +970,9 @@ export class DownhillScene {
       } else if (ev.type === 'finish') {
         this.spawnBurst(ev.x, ev.y + 3, ev.z, 0xffd15c, 22, 16, 0.5);
         this.spawnBurst(ev.x, ev.y + 3, ev.z, 0x52e07a, 14, 16, 0.5);
+      } else if (ev.type === 'trick') {
+        this.spawnBurst(ev.x, ev.y + 0.5, ev.z, 0x38e8ff, 14, 14, 0.45);
+        this.spawnBurst(ev.x, ev.y + 0.5, ev.z, 0xffd15c, 10, 12, 0.38);
       }
     }
     if (this.processedEventIds.size > 300) this.processedEventIds.clear();
@@ -950,6 +997,45 @@ export class DownhillScene {
       alive.push(p);
     }
     this.particles = alive;
+  }
+
+  private createCrateTexture(): THREE.CanvasTexture {
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 128;
+    const ctx = cv.getContext('2d')!;
+    ctx.fillStyle = '#ffbe0b';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#9b5de5';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(7, 7, 114, 114);
+    ctx.fillStyle = '#1b1429';
+    ctx.font = 'bold 82px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 64, 68);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private createCheckerTexture(): THREE.CanvasTexture {
+    const cv = document.createElement('canvas');
+    cv.width = 256;
+    cv.height = 64;
+    const ctx = cv.getContext('2d')!;
+    const sz = 32;
+    for (let y = 0; y < 2; y++) {
+      for (let x = 0; x < 8; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#ffffff' : '#11131a';
+        ctx.fillRect(x * sz, y * sz, sz, sz);
+      }
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.set(3, 1);
+    tex.needsUpdate = true;
+    return tex;
   }
 
   private clearDynamicVisuals(): void {

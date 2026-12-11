@@ -163,6 +163,9 @@ export class SoundEngine {
       case 'draft_pick':
         this.playChime([523, 659, 784, 1046]);
         break;
+      case 'trick':
+        this.playChime([587, 784, 1175]);
+        break;
       case 'mine_drop':
         this.playTone(300, 180, 0.12, 'triangle', 0.14);
         break;

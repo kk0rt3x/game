@@ -28,8 +28,13 @@ export class HudUI {
   private speedEl!: HTMLDivElement;
   private pauseBtnEl!: HTMLButtonElement;
   private muteBtnEl!: HTMLButtonElement;
+  private speedVignetteEl!: HTMLDivElement;
+  private laserWarnEl!: HTMLDivElement;
+  private actionToastEl!: HTMLDivElement;
 
   private lastFeedKey = '';
+  private toastTimer = 0;
+  private seenEventIds = new Set<number>();
 
   constructor(parent: HTMLElement, handlers: HudHandlers) {
     this.handlers = handlers;
@@ -63,6 +68,9 @@ export class HudUI {
         </div>
       </div>
 
+      <div class="speed-vignette hidden" id="hud-speed-vignette"></div>
+      <div class="laser-warn hidden" id="hud-laser-warn">⚡ ВНИМАНИЕ! НА ТЕБЯ НАВЕДЁН ОРБИТАЛЬНЫЙ ЛАЗЕР!</div>
+      <div class="action-toast hidden" id="hud-action-toast"></div>
       <div class="kill-feed" id="hud-feed"></div>
 
       <div class="center-banner hidden" id="hud-center-banner"></div>
@@ -102,6 +110,9 @@ export class HudUI {
     this.speedEl = this.root.querySelector('#hud-speed')!;
     this.pauseBtnEl = this.root.querySelector('#hud-pause')!;
     this.muteBtnEl = this.root.querySelector('#hud-mute')!;
+    this.speedVignetteEl = this.root.querySelector('#hud-speed-vignette')!;
+    this.laserWarnEl = this.root.querySelector('#hud-laser-warn')!;
+    this.actionToastEl = this.root.querySelector('#hud-action-toast')!;
 
     this.muteBtnEl.addEventListener('click', () => {
       const m = this.handlers.onToggleMute();
@@ -168,7 +179,12 @@ export class HudUI {
       this.centerBannerEl.innerHTML = `<div class="banner-big countdown">${n}</div><div class="banner-sub">${esc(snap.trackName)}</div>`;
       this.centerBannerEl.classList.remove('hidden');
     } else if (snap.phase === 'round_end') {
-      this.centerBannerEl.innerHTML = `<div class="banner-big">ФИНИШ РАУНДА!</div><div class="banner-sub">Готовим выбор апгрейдов...</div>`;
+      const topList = [...snap.racers]
+        .sort((a, b) => (a.finishOrder ?? 99) - (b.finishOrder ?? 99))
+        .slice(0, 4)
+        .map((r) => `<div class="mini-row"><b>#${r.finishOrder ?? r.place}</b> ${esc(r.name)} <span>${r.score} очк.</span></div>`)
+        .join('');
+      this.centerBannerEl.innerHTML = `<div class="banner-big">ФИНИШ РАУНДА!</div><div class="mini-standings">${topList}</div>`;
       this.centerBannerEl.classList.remove('hidden');
     } else if (me && me.respawnTimer > 0) {
       this.centerBannerEl.innerHTML = `<div class="banner-big danger">💥 РАЗВАЛИЛСЯ!</div><div class="banner-sub">Возврат на трассу...</div>`;
@@ -181,6 +197,30 @@ export class HudUI {
     }
 
     if (!me) return;
+
+    // Виньетка скорости при бусте/нитро
+    const boosting = me.nitroTimer > 0 || me.boostTimer > 0;
+    this.speedVignetteEl.classList.toggle('hidden', !boosting);
+
+    // Предупреждение об орбитальном лазере на тебе!
+    const laserOnMe = snap.lasers.some((l) => l.targetId === me.id && !l.fired);
+    this.laserWarnEl.classList.toggle('hidden', !laserOnMe);
+
+    // Всплывающие тосты для твоих событий (трюки, подбор гаджетов)
+    for (const ev of snap.events) {
+      if (this.seenEventIds.has(ev.id)) continue;
+      this.seenEventIds.add(ev.id);
+      if (ev.racerId === me.id && ev.type === 'trick' && ev.text) {
+        this.showToast(`⚡ ${ev.text}`);
+      } else if (ev.racerId === me.id && ev.type === 'gadget_pickup' && ev.text) {
+        this.showToast(`🎁 Подобран гаджет: ${ev.text}!`);
+      }
+    }
+    if (this.seenEventIds.size > 300) this.seenEventIds.clear();
+    if (this.toastTimer > 0) {
+      this.toastTimer -= 0.05;
+      if (this.toastTimer <= 0) this.actionToastEl.classList.add('hidden');
+    }
 
     // Прочность и детали
     const hpPct = Math.max(0, Math.min(100, (me.hp / me.maxHp) * 100));
@@ -220,6 +260,12 @@ export class HudUI {
     this.placeEl.textContent = `#${me.place} / ${snap.racers.length}`;
     const kmh = Math.round(me.vz * 3.6);
     this.speedEl.innerHTML = `${kmh} <span>км/ч</span>`;
+  }
+
+  private showToast(text: string): void {
+    this.actionToastEl.textContent = text;
+    this.actionToastEl.classList.remove('hidden');
+    this.toastTimer = 1.9;
   }
 }
 
