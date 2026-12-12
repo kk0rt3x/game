@@ -214,10 +214,10 @@ export function createSkyTexture(biome: BiomeId): THREE.CanvasTexture {
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   if (biome === 'alpine') {
-    grad.addColorStop(0, '#2ea4ff');
-    grad.addColorStop(0.52, '#6ed0ff');
-    grad.addColorStop(0.85, '#b8ecff');
-    grad.addColorStop(1, '#eaf8ff');
+    grad.addColorStop(0, '#137ef2');
+    grad.addColorStop(0.45, '#42b8ff');
+    grad.addColorStop(0.78, '#8ad9ff');
+    grad.addColorStop(1, '#d6f4ff');
   } else if (biome === 'rooftops') {
     grad.addColorStop(0, '#0d0b24');
     grad.addColorStop(0.55, '#2b1952');
@@ -642,78 +642,108 @@ export function buildPineTree(): THREE.Group {
   return g;
 }
 
-// Парящий небесный остров с каменной нижней частью, лаймовой травой, ёлками, кустами и опциональным маяком!
+export function enableShadows(obj: THREE.Object3D, cast = true, receive = true): void {
+  obj.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      child.castShadow = cast;
+      child.receiveShadow = receive;
+    }
+  });
+}
+
+// Парящий небесный остров с объёмной светло-каменной скалой, сочной лаймовой травой, ёлками и маяком
 export function buildFloatingIsland(withLighthouse: boolean, scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x9b8aa0, roughness: 0.85, flatShading: true });
-  const dirtMat = new THREE.MeshStandardMaterial({ color: 0xb88c68, roughness: 0.85, flatShading: true });
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x6dd957, roughness: 0.65, flatShading: true });
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0x3ec957, roughness: 0.65 });
+  const rockLight = new THREE.MeshStandardMaterial({ color: 0xb59f96, roughness: 0.85, flatShading: true });
+  const rockMid = new THREE.MeshStandardMaterial({ color: 0x9b8682, roughness: 0.88, flatShading: true });
+  const grassTop = new THREE.MeshStandardMaterial({ color: 0x79e254, roughness: 0.6, flatShading: true });
+  const grassEdge = new THREE.MeshStandardMaterial({ color: 0x52c442, roughness: 0.65, flatShading: true });
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x3ec957, roughness: 0.6 });
 
-  // Конусно-гранёная скала снизу
-  const rock = new THREE.Mesh(new THREE.ConeGeometry(13, 18, 7), rockMat);
-  rock.rotation.x = Math.PI;
-  rock.position.y = -9.5;
-  // Средний слой земли
-  const dirt = new THREE.Mesh(new THREE.CylinderGeometry(13.2, 11.5, 2.2, 7), dirtMat);
-  dirt.position.y = -1.2;
-  // Сочная зелёная травяная шапка сверху
-  const grass = new THREE.Mesh(new THREE.CylinderGeometry(14.0, 13.4, 2.0, 7), grassMat);
-  grass.position.y = 0.7;
-  g.add(rock, dirt, grass);
+  // Составная объёмная скала снизу (мягче и натуральнее, чем один острый треугольник)
+  const rockMain = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 5.2, 11.5, 8), rockLight);
+  rockMain.position.y = -6.8;
+  const rockTip = new THREE.Mesh(new THREE.ConeGeometry(5.6, 6.5, 7), rockMid);
+  rockTip.rotation.x = Math.PI;
+  rockTip.position.set(0.6, -15.2, -0.4);
+  const rockSideA = new THREE.Mesh(new THREE.DodecahedronGeometry(6.2, 0), rockMid);
+  rockSideA.scale.set(1.1, 1.35, 0.9);
+  rockSideA.position.set(-5.8, -5.8, 3.2);
+  const rockSideB = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 0), rockLight);
+  rockSideB.scale.set(1.0, 1.25, 1.0);
+  rockSideB.position.set(6.0, -5.2, -2.8);
+
+  // Толстая двухслойная лаймовая шапка травы сверху
+  const grassBase = new THREE.Mesh(new THREE.CylinderGeometry(13.6, 12.8, 1.8, 8), grassEdge);
+  grassBase.position.y = -0.3;
+  const grassCap = new THREE.Mesh(new THREE.CylinderGeometry(13.8, 13.8, 1.5, 8), grassTop);
+  grassCap.position.y = 1.1;
+  g.add(rockMain, rockTip, rockSideA, rockSideB, grassBase, grassCap);
 
   // Деревья и кусты на острове
   const t1 = buildPineTree();
-  t1.position.set(-5.2, 1.5, -2.5);
-  t1.scale.setScalar(0.85);
+  t1.position.set(-5.6, 1.8, -2.5);
+  t1.scale.setScalar(0.95);
   const t2 = buildPineTree();
-  t2.position.set(5.5, 1.5, 1.5);
-  t2.scale.setScalar(0.7);
-  const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0, 1), bushMat);
-  bush.position.set(2.8, 2.2, -5.0);
-  g.add(t1, t2, bush);
+  t2.position.set(5.8, 1.8, 2.0);
+  t2.scale.setScalar(0.75);
+  const bush1 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8), bushMat);
+  bush1.scale.set(1.2, 0.85, 1.1);
+  bush1.position.set(2.8, 2.5, -5.2);
+  const bush2 = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), bushMat);
+  bush2.position.set(-3.2, 2.4, 4.6);
+  g.add(t1, t2, bush1, bush2);
 
-  // Красно-белый маяк как на референсе!
+  // Красно-белый маяк как на референсе
   if (withLighthouse) {
     const lh = new THREE.Group();
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xe84848, roughness: 0.55 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.55 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b3245, roughness: 0.5 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4747, roughness: 0.45 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafd, roughness: 0.45 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3b0,
+      emissive: 0xffd166,
+      emissiveIntensity: 0.6,
+      roughness: 0.2,
+    });
 
-    const s1 = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.6, 3.4, 10), whiteMat);
-    s1.position.y = 1.7;
-    const s2 = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, 3.2, 10), redMat);
-    s2.position.y = 5.0;
-    const s3 = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 2.8, 10), whiteMat);
-    s3.position.y = 8.0;
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1.6, 10), darkMat);
-    lamp.position.y = 10.2;
-    const dome = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.2, 10), redMat);
-    dome.position.y = 12.1;
-    lh.add(s1, s2, s3, lamp, dome);
-    lh.position.set(0.5, 1.5, -1.0);
+    const s1 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.7, 3.6, 12), whiteMat);
+    s1.position.y = 1.8;
+    const s2 = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 3.4, 12), redMat);
+    s2.position.y = 5.3;
+    const s3 = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.8, 3.0, 12), whiteMat);
+    s3.position.y = 8.5;
+    const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.6, 0.5, 12), redMat);
+    balcony.position.y = 10.1;
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 1.7, 12), glassMat);
+    lamp.position.y = 11.1;
+    const dome = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.5, 12), redMat);
+    dome.position.y = 13.2;
+    lh.add(s1, s2, s3, balcony, lamp, dome);
+    lh.position.set(0.4, 1.8, -0.8);
     g.add(lh);
   }
 
+  enableShadows(g, true, true);
   g.scale.setScalar(scale);
   return g;
 }
 
 export function buildWoodenFenceSegment(length: number): THREE.Group {
   const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb67d4a, roughness: 0.8 });
-  const postGeo = new THREE.BoxGeometry(0.42, 1.8, 0.42);
-  const railGeo = new THREE.BoxGeometry(0.24, 0.34, length);
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xc2854d, roughness: 0.72 });
+  const postGeo = new THREE.BoxGeometry(0.46, 1.9, 0.46);
+  const railGeo = new THREE.BoxGeometry(0.26, 0.36, length);
 
   const p1 = new THREE.Mesh(postGeo, woodMat);
-  p1.position.set(0, 0.9, -length * 0.42);
+  p1.position.set(0, 0.95, -length * 0.42);
   const p2 = new THREE.Mesh(postGeo, woodMat);
-  p2.position.set(0, 0.9, length * 0.42);
+  p2.position.set(0, 0.95, length * 0.42);
   const rTop = new THREE.Mesh(railGeo, woodMat);
-  rTop.position.set(0, 1.45, 0);
+  rTop.position.set(0, 1.5, 0);
   const rBot = new THREE.Mesh(railGeo, woodMat);
-  rBot.position.set(0, 0.78, 0);
+  rBot.position.set(0, 0.82, 0);
   g.add(p1, p2, rTop, rBot);
+  enableShadows(g, true, true);
   return g;
 }
 
@@ -742,14 +772,21 @@ export function buildMountainPeak(): THREE.Group {
 
 export function buildCloud(): THREE.Group {
   const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xdff2ff,
+    emissiveIntensity: 0.35,
+    roughness: 0.95,
+  });
   for (const [x, y, z, r] of [
-    [0, 0, 0, 6],
-    [-5, -1, 1, 4.5],
-    [5, -0.8, -1, 4.8],
-    [2, 2, 0, 4],
+    [0, 0, 0, 6.2],
+    [-5.5, -1.0, 0.8, 4.6],
+    [5.5, -0.8, -0.8, 4.9],
+    [1.8, 2.4, 0, 4.2],
+    [-2.4, 1.8, -0.5, 3.8],
   ] as const) {
-    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), mat);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat);
+    p.scale.set(1.15, 0.85, 0.95);
     p.position.set(x, y, z);
     g.add(p);
   }

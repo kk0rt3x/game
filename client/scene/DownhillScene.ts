@@ -30,6 +30,7 @@ import {
   createShadowTexture,
   createSkyTexture,
   createWallTexture,
+  enableShadows,
 } from './ProceduralAssets.js';
 
 interface VehicleVisual {
@@ -40,6 +41,7 @@ interface VehicleVisual {
   parts: Record<PartSlot, THREE.Object3D>;
   upgrades: Partial<Record<UpgradeId, THREE.Object3D>>;
   nitroFlame: THREE.Mesh;
+  sideGlow: THREE.Group;
   labelEl: HTMLDivElement;
 }
 
@@ -65,7 +67,7 @@ interface BiomePalette {
 }
 
 const BIOMES: Record<BiomeId, BiomePalette> = {
-  alpine: { fog: 0x8cd6ff, stripe: 0xf4e8c1, sceneryA: 0x3ec957, sceneryB: 0x6c757d, abyss: null },
+  alpine: { fog: 0x6ecbff, stripe: 0xf4e8c1, sceneryA: 0x3ec957, sceneryB: 0x6c757d, abyss: null },
   rooftops: { fog: 0x2a1d4d, stripe: 0xffd15c, sceneryA: 0x23253a, sceneryB: 0xff5ca8, abyss: null },
   canyon: { fog: 0xe8a47c, stripe: 0xf5d7a1, sceneryA: 0xa84a28, sceneryB: 0xc96b3b, abyss: null },
   ice: { fog: 0x234570, stripe: 0xe8fbff, sceneryA: 0x9be7ff, sceneryB: 0x4ea8de, abyss: null },
@@ -131,8 +133,9 @@ export class DownhillScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.14;
     container.appendChild(this.renderer.domElement);
 
     this.overlayEl = document.createElement('div');
@@ -156,17 +159,25 @@ export class DownhillScene {
   };
 
   private setupLightsAndSky(): void {
-    // Яркий солнечный мультяшный свет без грязных теней (как на референсе)
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x86c8ff, 1.18);
+    // Яркий, чистый, насыщенный свет + настоящие чёткие мягкие тени 2048x2048!
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x7bc8ff, 1.05);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff9ea, 1.45);
-    this.sunLight.position.set(45, 80, 25);
+    this.sunLight = new THREE.DirectionalLight(0xfff6e0, 1.65);
+    this.sunLight.position.set(38, 68, 22);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.left = -48;
+    this.sunLight.shadow.camera.right = 48;
+    this.sunLight.shadow.camera.top = 56;
+    this.sunLight.shadow.camera.bottom = -34;
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 220;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.04;
     this.scene.add(this.sunLight);
 
-    const rim = new THREE.DirectionalLight(0x88dcff, 0.5);
+    const rim = new THREE.DirectionalLight(0x6ecbff, 0.45);
     rim.position.set(-45, 35, -35);
     this.scene.add(rim);
 
@@ -190,7 +201,8 @@ export class DownhillScene {
     this.wallMeshes.clear();
 
     const pal = BIOMES[track.biome];
-    this.scene.fog = new THREE.FogExp2(pal.fog, 0.0036);
+    // Лёгкая чистая дымка, чтобы далёкие острова и небо оставались сочными!
+    this.scene.fog = new THREE.FogExp2(pal.fog, track.biome === 'alpine' ? 0.0019 : 0.0034);
     const skyMat = this.skyDome.material as THREE.MeshBasicMaterial;
     skyMat.map?.dispose();
     skyMat.map = createSkyTexture(track.biome);
@@ -586,6 +598,7 @@ export class DownhillScene {
       const mesh = buildBuildModuleMesh(sl, build[sl]);
       if (mesh) this.garageCarGroup.add(mesh);
     }
+    enableShadows(this.garageCarGroup, true, true);
   }
 
   public rotateGarage(deltaX: number): void {
@@ -630,9 +643,12 @@ export class DownhillScene {
       }
     }
 
+    // Включаем реальные тени на всех деталях машины
+    enableShadows(bodyGroup, true, true);
+
     // Мягкая контактная тень под тачкой
     const shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 4.4),
+      new THREE.PlaneGeometry(3.6, 4.6),
       new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }),
     );
     shadow.rotation.x = -Math.PI / 2;
@@ -649,6 +665,24 @@ export class DownhillScene {
     nitroFlame.visible = false;
     bodyGroup.add(nitroFlame);
 
+    // Голубое неоновое свечение скорости по бокам тачки (как на референсе!)
+    const sideGlow = new THREE.Group();
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0x4de8ff,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    for (const sx of [-1.45, 1.45]) {
+      const streak = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.8, 8), glowMat);
+      streak.rotation.x = -Math.PI / 2;
+      streak.position.set(sx, 0.72, -0.6);
+      sideGlow.add(streak);
+    }
+    sideGlow.visible = false;
+    bodyGroup.add(sideGlow);
+
     const upgrades = this.buildUpgradeAttachments(bodyGroup);
     this.scene.add(root);
 
@@ -657,7 +691,7 @@ export class DownhillScene {
     labelEl.style.borderColor = racer.colorHex;
     this.overlayEl.appendChild(labelEl);
 
-    const vis: VehicleVisual = { root, bodyGroup, shadow, scarf, parts, upgrades, nitroFlame, labelEl };
+    const vis: VehicleVisual = { root, bodyGroup, shadow, scarf, parts, upgrades, nitroFlame, sideGlow, labelEl };
     this.vehicleVisuals.set(racer.id, vis);
     return vis;
   }
@@ -859,13 +893,13 @@ export class DownhillScene {
       const lookAheadCx = getTrackCenterX(track, focusRacer.z + 24);
       const desiredCam = new THREE.Vector3(
         focusRacer.x * 0.82 + lookAheadCx * 0.18,
-        focusRacer.y + 8.5,
-        focusRacer.z - 15.5,
+        focusRacer.y + 6.5,
+        focusRacer.z - 12.8,
       );
       const desiredLook = new THREE.Vector3(
         focusRacer.x * 0.55 + lookAheadCx * 0.45,
-        focusRacer.y + 0.5,
-        focusRacer.z + 24,
+        focusRacer.y + 0.8,
+        focusRacer.z + 26,
       );
 
       this.camPos.lerp(desiredCam, Math.min(1, dt * 9));
@@ -882,8 +916,8 @@ export class DownhillScene {
       this.camera.rotateZ(this.camRoll);
       this.skyDome.position.copy(this.camera.position);
 
-      this.sunLight.position.set(focusRacer.x + 30, focusRacer.y + 60, focusRacer.z + 20);
-      this.sunLight.target.position.set(focusRacer.x, focusRacer.y, focusRacer.z);
+      this.sunLight.position.set(focusRacer.x + 32, focusRacer.y + 56, focusRacer.z + 24);
+      this.sunLight.target.position.set(focusRacer.x, focusRacer.y, focusRacer.z + 12);
       this.sunLight.target.updateMatrixWorld();
     }
 
@@ -941,6 +975,13 @@ export class DownhillScene {
       vis.nitroFlame.scale.set(1, 0.8 + Math.random() * 0.6, 1);
     }
 
+    // Голубое свечение по бокам на высокой скорости или бусте
+    const fastGlow = boosting || r.vz > 36 || r.dashTimer > 0;
+    vis.sideGlow.visible = fastGlow && r.respawnTimer <= 0;
+    if (fastGlow) {
+      vis.sideGlow.scale.set(1, 1, 0.85 + Math.random() * 0.45);
+    }
+
     vis.bodyGroup.visible = r.invulnTimer > 0 ? Math.floor(this.clock * 16) % 2 === 0 : true;
 
     if (isMe || r.respawnTimer > 0) {
@@ -953,7 +994,7 @@ export class DownhillScene {
         const h = this.renderer.domElement.clientHeight;
         vis.labelEl.textContent = `#${r.place} ${r.name}`;
         vis.labelEl.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
-        vis.labelEl.style.top = `${(-proj.y * 0.5 + 0.5) * h}px`;
+        vis.labelEl.style.top = `${(-proj.y * 0.5 + 0.5) * h - (r.place % 3) * 14}px`;
         vis.labelEl.classList.remove('hidden');
       } else {
         vis.labelEl.classList.add('hidden');
