@@ -20,6 +20,9 @@ import {
   buildDetailedWheel,
   buildFlagGarland,
   buildFloatingIsland,
+  buildGrandstand,
+  buildHotAirBalloon,
+  buildLeafyTree,
   buildWoodenFenceSegment,
   createBarrelTexture,
   createBoostTexture,
@@ -31,7 +34,7 @@ import {
   createRoadTexture,
   createRoundedBoxGeo,
   createShadowTexture,
-  createSkyTexture,
+  createSkyShaderMaterial,
   createWallTexture,
   enableShadows,
 } from './ProceduralAssets.js';
@@ -96,6 +99,7 @@ export class DownhillScene {
   private sweeperMeshes = new Map<string, THREE.Object3D>();
   private crateMeshes = new Map<string, THREE.Object3D>();
   private wallMeshes = new Map<string, THREE.Object3D>();
+  private floatingAnimItems: Array<{ obj: THREE.Object3D; baseY: number; phase: number; amp: number }> = [];
   private vehicleVisuals = new Map<string, VehicleVisual>();
   private projectileMeshes = new Map<number, THREE.Object3D>();
   private mineMeshes = new Map<number, THREE.Object3D>();
@@ -186,14 +190,9 @@ export class DownhillScene {
     rim.position.set(-45, 35, -35);
     this.scene.add(rim);
 
-    // Градиентный купол неба (следует за камерой)
-    const skyGeo = new THREE.SphereGeometry(420, 24, 16);
-    const skyMat = new THREE.MeshBasicMaterial({
-      map: createSkyTexture('alpine'),
-      side: THREE.BackSide,
-      fog: false,
-      depthWrite: false,
-    });
+    // GLSL-шейдер купола неба с сочным градиентом, диском солнца и перистыми облаками
+    const skyGeo = new THREE.SphereGeometry(460, 32, 24);
+    const skyMat = createSkyShaderMaterial('alpine');
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyDome);
   }
@@ -204,14 +203,14 @@ export class DownhillScene {
     this.sweeperMeshes.clear();
     this.crateMeshes.clear();
     this.wallMeshes.clear();
+    this.floatingAnimItems = [];
 
     const pal = BIOMES[track.biome];
-    // Чистая, очень лёгкая небесная дымка, чтобы сочный голубой цвет неба не бледнел!
-    this.scene.fog = new THREE.FogExp2(pal.fog, track.biome === 'alpine' ? 0.0013 : 0.0032);
-    const skyMat = this.skyDome.material as THREE.MeshBasicMaterial;
-    skyMat.map?.dispose();
-    skyMat.map = createSkyTexture(track.biome);
-    skyMat.needsUpdate = true;
+    // Чистая, очень лёгкая небесная дымка, чтобы сочный голубой цвет неба и облака не бледнели
+    this.scene.fog = new THREE.FogExp2(pal.fog, track.biome === 'alpine' ? 0.00095 : 0.0026);
+    const oldSkyMat = this.skyDome.material as THREE.Material;
+    oldSkyMat.dispose();
+    this.skyDome.material = createSkyShaderMaterial(track.biome);
 
     const slopeAngle = Math.atan(track.slope);
     const roadTex = createRoadTexture(track.biome);
@@ -268,6 +267,23 @@ export class DownhillScene {
       }
 
       if (track.hasGuardrails) {
+        // Зелёные травяные обочины вдоль ограждений (как в Mario Kart 8)
+        if (track.biome === 'alpine') {
+          const grassStripMat = new THREE.MeshStandardMaterial({ color: 0x62d94e, roughness: 0.72 });
+          for (const side of [-1, 1]) {
+            this.addCurvedRibbon(
+              track,
+              seg.z0,
+              seg.z1,
+              4.6,
+              side * (track.halfWidth + 2.25),
+              -0.14,
+              grassStripMat,
+              true,
+              24,
+            );
+          }
+        }
         // Тёплые скруглённые деревянные заборчики вдоль обочины как на референсе!
         for (const side of [-1, 1]) {
           for (let z = Math.ceil(seg.z0 / 16) * 16; z < seg.z1 - 8; z += 16) {
@@ -552,24 +568,61 @@ export class DownhillScene {
     });
     const peakMat = new THREE.MeshStandardMaterial({ color: 0x221b1e, roughness: 0.9, flatShading: true });
 
-    for (let z = 0; z <= track.length + 60; z += 44) {
+    const balloonPalettes: Array<[number, number]> = [
+      [0xff4d6d, 0xffd166],
+      [0x3a86ff, 0xffffff],
+      [0xff9f1c, 0x2ec4b6],
+      [0x8338ec, 0xffbe0b],
+    ];
+    const slopeAngle = Math.atan(track.slope);
+
+    // Зрительские трибуны у старта и перед финишем (живая атмосфера гоночного шоу!)
+    if (track.biome === 'alpine' || track.biome === 'canyon' || track.biome === 'rooftops') {
+      for (const gz of [28, 66, track.length - 42]) {
+        const gcx = getTrackCenterX(track, gz);
+        const gy = getBaseSlopeY(track, gz);
+        const gyaw = Math.atan(getTrackSlopeX(track, gz));
+        for (const side of [-1, 1]) {
+          const stand = buildGrandstand();
+          stand.position.set(gcx + side * (track.halfWidth + 7.5), gy - 0.6, gz);
+          stand.rotation.set(slopeAngle * 0.6, gyaw - side * (Math.PI / 2), 0);
+          this.trackGroup.add(stand);
+        }
+      }
+    }
+
+    for (let z = 0; z <= track.length + 80; z += 44) {
       const cx = getTrackCenterX(track, z);
       const y = getBaseSlopeY(track, z);
+      const stepIdx = Math.round(z / 44);
       for (const side of [-1, 1]) {
         const x = cx + side * (track.halfWidth + 18 + ((z * 7) % 16));
         if (track.biome === 'alpine') {
-          // Парящие небесные острова с травой, ёлками и красно-белыми маяками!
-          const isBig = (z / 44) % 3 === 0 && side === 1;
-          const island = buildFloatingIsland(isBig, isBig ? 1.25 : 0.85 + ((z * 3) % 3) * 0.14);
-          island.position.set(x + side * (isBig ? 10 : 4), y + (isBig ? 4 : -2 + ((z * 5) % 9)), z);
+          // Парящие небесные острова с травой, ёлками, лиственными деревьями, водопадами и маяками!
+          const isBig = stepIdx % 3 === 0 && side === 1;
+          const island = buildFloatingIsland(isBig, isBig ? 1.28 : 0.85 + ((z * 3) % 3) * 0.14);
+          const iy = y + (isBig ? 5 : -2 + ((z * 5) % 9));
+          island.position.set(x + side * (isBig ? 10 : 4), iy, z);
           island.rotation.y = (z * 0.05 + side) % Math.PI;
           this.trackGroup.add(island);
+          this.floatingAnimItems.push({ obj: island, baseY: iy, phase: z * 0.04 + side, amp: 1.1 });
 
-          // Далёкие мелкие парящие островки выше в небе
-          if ((z / 44) % 2 === 0) {
-            const farIsl = buildFloatingIsland(false, 0.55);
-            farIsl.position.set(cx + side * 62, y + 22, z + 20);
+          // Далёкие парящие островки выше в небе для глубины панорамы
+          if (stepIdx % 2 === 0) {
+            const farIsl = buildFloatingIsland(false, 0.58);
+            const fy = y + 24;
+            farIsl.position.set(cx + side * 66, fy, z + 20);
             this.trackGroup.add(farIsl);
+            this.floatingAnimItems.push({ obj: farIsl, baseY: fy, phase: z * 0.07 - side, amp: 1.5 });
+          }
+
+          // Пышные лиственные деревья прямо на зелёной обочине за забором
+          if (track.hasGuardrails && stepIdx % 2 === (side === 1 ? 0 : 1) && z > 85 && z < track.length - 65) {
+            const tree = buildLeafyTree();
+            tree.position.set(cx + side * (track.halfWidth + 3.4), y - 0.15, z + 10);
+            tree.scale.setScalar(0.85 + ((z * 11) % 3) * 0.12);
+            enableShadows(tree, true, true);
+            this.trackGroup.add(tree);
           }
         } else if (track.biome === 'rooftops') {
           const h = 42 + ((z * 13) % 36);
@@ -595,15 +648,30 @@ export class DownhillScene {
         }
       }
 
-      // Много пушистых белых облаков на разных высотах (вокруг и чуть ниже трассы!)
+      // Яркие воздушные шары (монгольфьеры) высоко в небе!
+      if ((track.biome === 'alpine' || track.biome === 'canyon') && stepIdx % 4 === 1) {
+        const [colA, colB] = balloonPalettes[stepIdx % balloonPalettes.length];
+        const balloon = buildHotAirBalloon(colA, colB);
+        const side = stepIdx % 8 === 1 ? -1 : 1;
+        const by = y + 26 + ((z * 3) % 12);
+        balloon.position.set(cx + side * (46 + ((z * 5) % 24)), by, z + 18);
+        balloon.scale.setScalar(1.35);
+        this.trackGroup.add(balloon);
+        this.floatingAnimItems.push({ obj: balloon, baseY: by, phase: z * 0.03, amp: 2.2 });
+      }
+
+      // Плотное облачное море под трассой и пушистые облака по краям горизонта!
       if (track.biome === 'alpine' || track.biome === 'canyon') {
-        const cloudA = buildCloud();
-        cloudA.position.set(cx + (z % 88 === 0 ? -44 : 44), y + 26, z + 15);
-        cloudA.scale.setScalar(1.3);
-        const cloudB = buildCloud();
-        cloudB.position.set(cx + (z % 88 === 0 ? 32 : -32), y - 14, z + 30);
-        cloudB.scale.setScalar(1.6);
-        this.trackGroup.add(cloudA, cloudB);
+        const cloudHigh = buildCloud();
+        cloudHigh.position.set(cx + (stepIdx % 2 === 0 ? -52 : 52), y + 28, z + 15);
+        cloudHigh.scale.setScalar(1.45);
+        const cloudMid = buildCloud();
+        cloudMid.position.set(cx + (stepIdx % 2 === 0 ? 38 : -38), y - 16, z + 26);
+        cloudMid.scale.setScalar(2.1);
+        const cloudSea = buildCloud();
+        cloudSea.position.set(cx + ((stepIdx % 3) - 1) * 26, y - 34, z + 10);
+        cloudSea.scale.set(3.4, 1.8, 3.2);
+        this.trackGroup.add(cloudHigh, cloudMid, cloudSea);
       }
     }
 
@@ -640,7 +708,21 @@ export class DownhillScene {
     ring.position.y = 0.02;
 
     this.garageGroup.add(base, ring, this.garageCarGroup);
-    // Поднимаем подиум выше склона, чтобы машина стояла чисто на фоне неба и гор
+    // Декор за подиумом гаража: парящий остров, воздушный шар и пушистые облака на фоне голубого неба
+    const gIsland = buildFloatingIsland(true, 0.72);
+    gIsland.position.set(16, -2, -26);
+    const gBalloon = buildHotAirBalloon(0xff4d6d, 0xffd166);
+    gBalloon.position.set(-14, 6, -34);
+    gBalloon.scale.setScalar(0.85);
+    const gCloudA = buildCloud();
+    gCloudA.position.set(-22, -4, -22);
+    gCloudA.scale.setScalar(1.1);
+    const gCloudB = buildCloud();
+    gCloudB.position.set(24, 9, -40);
+    gCloudB.scale.setScalar(1.25);
+    this.garageGroup.add(gIsland, gBalloon, gCloudA, gCloudB);
+
+    // Поднимаем подиум выше склона, чтобы машина стояла чисто на фоне неба и островов
     this.garageGroup.position.set(0, 18, -45);
     this.scene.add(this.garageGroup);
   }
@@ -899,8 +981,11 @@ export class DownhillScene {
   public update(dt: number, snap: GameSnapshot | null, myRacerId: string, lookBack = false): void {
     this.clock += dt;
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 3.2);
-    // Анимируем бегущие вперёд стрелки ускорителей!
+    // Анимируем бегущие вперёд стрелки ускорителей и плавное парение островов/шаров!
     this.boostTex.offset.y -= dt * 2.2;
+    for (const item of this.floatingAnimItems) {
+      item.obj.position.y = item.baseY + Math.sin(this.clock * 1.15 + item.phase) * item.amp;
+    }
 
     if (!snap) {
       // Режим 3D-гаража: показываем подиум с собираемой тачкой правее левой панели!

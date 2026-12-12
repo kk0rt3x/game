@@ -206,6 +206,68 @@ export function createBarrelTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(cv);
 }
 
+// Сочный GLSL-шейдер неба (глубокий зенит, тёплый горизонт, солнечный диск с ореолом)
+export function createSkyShaderMaterial(biome: BiomeId): THREE.ShaderMaterial {
+  const presets: Record<BiomeId, { top: number; mid: number; horizon: number; sun: number }> = {
+    alpine: { top: 0x0b6ef5, mid: 0x3cb8ff, horizon: 0xd4f4ff, sun: 0xfff6cf },
+    rooftops: { top: 0x0b0820, mid: 0x2a1854, horizon: 0xff5a8a, sun: 0xffa6c1 },
+    canyon: { top: 0x7c2c14, mid: 0xe67a45, horizon: 0xffe2ad, sun: 0xfff3c4 },
+    ice: { top: 0x071730, mid: 0x164a84, horizon: 0x7beeff, sun: 0xe8ffff },
+    volcano: { top: 0x120406, mid: 0x52150c, horizon: 0xff6b24, sun: 0xffb703 },
+  };
+  const p = presets[biome];
+
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    fog: false,
+    depthWrite: false,
+    uniforms: {
+      uTopColor: { value: new THREE.Color(p.top) },
+      uMidColor: { value: new THREE.Color(p.mid) },
+      uHorizonColor: { value: new THREE.Color(p.horizon) },
+      uSunColor: { value: new THREE.Color(p.sun) },
+      uSunDir: { value: new THREE.Vector3(-0.42, 0.44, 0.8).normalize() },
+    },
+    vertexShader: `
+      varying vec3 vWorldDir;
+      void main() {
+        vWorldDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTopColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      varying vec3 vWorldDir;
+      void main() {
+        vec3 d = normalize(vWorldDir);
+        float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
+        // Градиент: горизонт (d.y ~ -0.05..0.08) -> середина -> глубокий зенит
+        float tLow = smoothstep(-0.18, 0.14, d.y);
+        float tHigh = smoothstep(0.08, 0.62, d.y);
+        vec3 col = mix(uHorizonColor, uMidColor, tLow);
+        col = mix(col, uTopColor, tHigh);
+
+        // Солнечный диск и мягкий золотистый ореол
+        float sunDot = max(dot(d, uSunDir), 0.0);
+        float halo = pow(sunDot, 14.0) * 0.38;
+        float disc = smoothstep(0.9975, 0.9992, sunDot) * 0.95;
+        col += uSunColor * (halo + disc);
+
+        // Мягкие перистые облачные полосы в небе
+        float band = sin(d.x * 11.0 + d.z * 7.0) * cos(d.y * 18.0 - d.x * 5.0);
+        float wisp = smoothstep(0.55, 0.95, band) * smoothstep(0.04, 0.25, d.y) * smoothstep(0.65, 0.25, d.y);
+        col = mix(col, vec3(1.0), wisp * 0.16);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
 export function createSkyTexture(biome: BiomeId): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = 512;
@@ -755,6 +817,91 @@ export function buildPineTree(): THREE.Group {
   return g;
 }
 
+// Пышное мультяшное лиственное дерево (как в Mario Kart 8!)
+export function buildLeafyTree(): THREE.Group {
+  const g = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa4693b, roughness: 0.78 });
+  const leafA = new THREE.MeshStandardMaterial({ color: 0x4ad954, roughness: 0.55 });
+  const leafB = new THREE.MeshStandardMaterial({ color: 0x72eb62, roughness: 0.52 });
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.95, 4.2, 16), trunkMat);
+  trunk.position.y = 2.1;
+  g.add(trunk);
+
+  for (const [x, y, z, r, bright] of [
+    [0, 5.4, 0, 2.9, false],
+    [-1.7, 4.6, 0.9, 2.1, true],
+    [1.8, 4.8, -0.7, 2.2, false],
+    [0.2, 6.7, 0.6, 2.0, true],
+    [-0.9, 5.2, -1.4, 1.9, false],
+  ] as const) {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), bright ? leafB : leafA);
+    crown.position.set(x, y, z);
+    g.add(crown);
+  }
+  return g;
+}
+
+// Яркий воздушный шар (монгольфьер), парящий в небе!
+export function buildHotAirBalloon(primaryHex: number, stripeHex: number): THREE.Group {
+  const g = new THREE.Group();
+  const matA = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.45 });
+  const matB = new THREE.MeshStandardMaterial({ color: stripeHex, roughness: 0.45 });
+  const basketMat = new THREE.MeshStandardMaterial({ color: 0xa86f3e, roughness: 0.8 });
+
+  const env = new THREE.Mesh(new THREE.SphereGeometry(4.4, 24, 18), matA);
+  env.scale.set(1, 1.18, 1);
+  env.position.y = 6.2;
+  const band = new THREE.Mesh(new THREE.TorusGeometry(4.32, 0.68, 12, 24), matB);
+  band.rotation.x = Math.PI / 2;
+  band.position.y = 6.2;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.0, 1.4, 16), matB);
+  neck.position.y = 1.4;
+  const basket = new THREE.Mesh(createRoundedBoxGeo(1.7, 1.3, 1.7, 0.12, 3), basketMat);
+  basket.position.y = -1.2;
+  g.add(env, band, neck, basket);
+  return g;
+}
+
+// Зрительская трибуна с навесом и разноцветными зрителями (как в Mario Kart 8!)
+export function buildGrandstand(): THREE.Group {
+  const g = new THREE.Group();
+  const concrete = new THREE.MeshStandardMaterial({ color: 0xdce4f0, roughness: 0.7 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xe84838, roughness: 0.45 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x454d60, metalness: 0.5, roughness: 0.4 });
+  const crowdColors = [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0x6a4c93, 0xffffff];
+
+  for (let row = 0; row < 3; row++) {
+    const step = new THREE.Mesh(createRoundedBoxGeo(22, 1.2, 2.4, 0.1, 3), concrete);
+    step.position.set(0, 0.6 + row * 1.15, row * 2.2);
+    g.add(step);
+
+    // Весёлая разноцветная толпа зрителей
+    for (let x = -9; x <= 9; x += 2.2) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: crowdColors[Math.abs(Math.round(x * 3 + row * 7)) % crowdColors.length],
+        roughness: 0.6,
+      });
+      const fan = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.65, 6, 10), mat);
+      fan.position.set(x + (row % 2) * 0.5, 1.85 + row * 1.15, row * 2.2);
+      g.add(fan);
+    }
+  }
+
+  // Стойки и яркий навес сверху
+  for (const x of [-10, 0, 10]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 8.2, 10), poleMat);
+    pole.position.set(x, 4.1, 5.2);
+    g.add(pole);
+  }
+  const roof = new THREE.Mesh(createRoundedBoxGeo(23.5, 0.6, 8.5, 0.12, 3), roofMat);
+  roof.position.set(0, 8.3, 2.2);
+  roof.rotation.x = 0.14;
+  g.add(roof);
+  enableShadows(g, true, true);
+  return g;
+}
+
 export function enableShadows(obj: THREE.Object3D, cast = true, receive = true): void {
   obj.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
@@ -796,19 +943,31 @@ export function buildFloatingIsland(withLighthouse: boolean, scale = 1): THREE.G
   grassRim.position.y = 1.2;
   g.add(rockMain, rockTip, rockSideA, rockSideB, grassBase, grassCap, grassRim);
 
-  // Гладкие деревья и пушистые кусты
+  // Гладкие деревья (микс елей и пышных лиственных деревьев!) и кусты
   const t1 = buildPineTree();
   t1.position.set(-5.6, 1.8, -2.5);
   t1.scale.setScalar(0.95);
-  const t2 = buildPineTree();
-  t2.position.set(5.8, 1.8, 2.0);
-  t2.scale.setScalar(0.76);
+  const t2 = buildLeafyTree();
+  t2.position.set(5.8, 1.6, 2.0);
+  t2.scale.setScalar(0.88);
   const bush1 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 18, 14), bushMat);
   bush1.scale.set(1.22, 0.85, 1.12);
   bush1.position.set(2.8, 2.5, -5.2);
   const bush2 = new THREE.Mesh(new THREE.SphereGeometry(1.65, 18, 14), bushMat);
   bush2.position.set(-3.2, 2.4, 4.6);
   g.add(t1, t2, bush1, bush2);
+
+  // Небольшой светящийся водопад, спадающий с края острова в облака!
+  if (!withLighthouse) {
+    const waterMat = new THREE.MeshBasicMaterial({
+      color: 0x66e8ff,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const fall = new THREE.Mesh(new THREE.BoxGeometry(2.8, 18, 0.45), waterMat);
+    fall.position.set(0, -7.8, 12.8);
+    g.add(fall);
+  }
 
   // Гладкий 28-сегментный красно-белый маяк с полусферическим куполом
   if (withLighthouse) {
