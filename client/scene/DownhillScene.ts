@@ -18,8 +18,8 @@ import {
   buildCloud,
   buildDetailedChassis,
   buildDetailedWheel,
-  buildMountainPeak,
-  buildPineTree,
+  buildFloatingIsland,
+  buildWoodenFenceSegment,
   createBarrelTexture,
   createBoostTexture,
   createBuildingTexture,
@@ -65,7 +65,7 @@ interface BiomePalette {
 }
 
 const BIOMES: Record<BiomeId, BiomePalette> = {
-  alpine: { fog: 0x9cd0f8, stripe: 0xf4e8c1, sceneryA: 0x2d6a4f, sceneryB: 0x6c757d, abyss: null },
+  alpine: { fog: 0x8cd6ff, stripe: 0xf4e8c1, sceneryA: 0x3ec957, sceneryB: 0x6c757d, abyss: null },
   rooftops: { fog: 0x2a1d4d, stripe: 0xffd15c, sceneryA: 0x23253a, sceneryB: 0xff5ca8, abyss: null },
   canyon: { fog: 0xe8a47c, stripe: 0xf5d7a1, sceneryA: 0xa84a28, sceneryB: 0xc96b3b, abyss: null },
   ice: { fog: 0x234570, stripe: 0xe8fbff, sceneryA: 0x9be7ff, sceneryB: 0x4ea8de, abyss: null },
@@ -156,19 +156,18 @@ export class DownhillScene {
   };
 
   private setupLightsAndSky(): void {
-    const hemi = new THREE.HemisphereLight(0xfff4e0, 0x2d354c, 0.95);
+    // Яркий солнечный мультяшный свет без грязных теней (как на референсе)
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x86c8ff, 1.18);
     this.scene.add(hemi);
 
-    // Тёплое солнце «золотого часа»
-    this.sunLight = new THREE.DirectionalLight(0xffe6ba, 1.65);
-    this.sunLight.position.set(45, 75, 25);
+    this.sunLight = new THREE.DirectionalLight(0xfff9ea, 1.45);
+    this.sunLight.position.set(45, 80, 25);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.scene.add(this.sunLight);
 
-    // Холодный контровой свет для объёма на гранях машин и скал
-    const rim = new THREE.DirectionalLight(0x7cc6ff, 0.55);
-    rim.position.set(-50, 35, -40);
+    const rim = new THREE.DirectionalLight(0x88dcff, 0.5);
+    rim.position.set(-45, 35, -35);
     this.scene.add(rim);
 
     // Градиентный купол неба (следует за камерой)
@@ -220,23 +219,29 @@ export class DownhillScene {
     segments.push({ z0: cursor, z1: track.length + 120 });
 
     const width = track.halfWidth * 2;
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ec, roughness: 0.4, metalness: 0.5 });
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x3b404d, roughness: 0.7, metalness: 0.4 });
-    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x2a2d36, roughness: 0.9 });
-    const postGeo = new THREE.BoxGeometry(0.32, 1.3, 0.32);
+    const skirtMat = new THREE.MeshStandardMaterial({
+      color: track.biome === 'alpine' ? 0x6dd957 : 0x3b4054,
+      roughness: 0.75,
+    });
 
     for (const seg of segments) {
       this.addCurvedRibbon(track, seg.z0, seg.z1, width, 0, 0, roadMat, true, 24);
-      // Объёмные боковые стенки дорожного полотна (толщина эстакады 2.4 м)
-      this.addRoadSideSkirts(track, seg.z0, seg.z1, track.halfWidth, 2.4, skirtMat);
+      // Объёмные боковые стенки полотна (зелёная травяная кромка на небесных трассах!)
+      this.addRoadSideSkirts(track, seg.z0, seg.z1, track.halfWidth, 2.2, skirtMat);
 
       if (track.hasGuardrails) {
+        // Тёплые деревянные заборчики вдоль обочины как на референсе!
         for (const side of [-1, 1]) {
-          this.addCurvedRibbon(track, seg.z0, seg.z1, 0.55, side * (track.halfWidth + 0.3), 0.95, railMat, false, 20);
-          for (let z = Math.ceil(seg.z0 / 18) * 18; z < seg.z1; z += 18) {
-            const post = new THREE.Mesh(postGeo, postMat);
-            post.position.set(getTrackCenterX(track, z) + side * (track.halfWidth + 0.3), getBaseSlopeY(track, z) + 0.45, z);
-            this.trackGroup.add(post);
+          for (let z = Math.ceil(seg.z0 / 16) * 16; z < seg.z1 - 8; z += 16) {
+            const fence = buildWoodenFenceSegment(14.5);
+            const midZ = z + 7.25;
+            fence.position.set(
+              getTrackCenterX(track, midZ) + side * (track.halfWidth + 0.55),
+              getBaseSlopeY(track, midZ),
+              midZ,
+            );
+            fence.rotation.set(slopeAngle, Math.atan(getTrackSlopeX(track, midZ)), 0);
+            this.trackGroup.add(fence);
           }
         }
       }
@@ -347,17 +352,28 @@ export class DownhillScene {
       this.crateMeshes.set(c.id, mesh);
     }
 
-    // Финишные ворота с шашечкой
+    // Финишные ворота с шашечкой и двумя наклонными флагами по бокам!
     const finCx = getTrackCenterX(track, track.length);
     const finY = getBaseSlopeY(track, track.length);
-    const gateMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, metalness: 0.3, roughness: 0.4 });
-    const bannerMat = new THREE.MeshBasicMaterial({ map: this.checkerTex });
+    const gateMat = new THREE.MeshStandardMaterial({ color: 0x62708f, roughness: 0.5 });
+    const bannerMat = new THREE.MeshBasicMaterial({ map: this.checkerTex, side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 14.5, 8), gateMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 14.5, 8), gateMat);
       post.position.set(finCx + side * (track.halfWidth + 1.2), finY + 7.2, track.length);
       this.trackGroup.add(post);
+
+      // Наклонный финишный флаг с шашечкой
+      const flagGroup = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 9, 6), gateMat);
+      pole.position.y = 4.5;
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.8, 0.1), bannerMat);
+      cloth.position.set(side * 2.2, 7.4, 0);
+      flagGroup.add(pole, cloth);
+      flagGroup.position.set(finCx + side * (track.halfWidth + 2.4), finY + 4.5, track.length - 1);
+      flagGroup.rotation.z = -side * 0.35;
+      this.trackGroup.add(flagGroup);
     }
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 4.2, 3.2, 1.5), bannerMat);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 4.2, 3.6, 1.2), bannerMat);
     topBar.position.set(finCx, finY + 13.4, track.length);
     this.trackGroup.add(topBar);
 
@@ -455,16 +471,25 @@ export class DownhillScene {
     });
     const peakMat = new THREE.MeshStandardMaterial({ color: 0x221b1e, roughness: 0.9, flatShading: true });
 
-    for (let z = 0; z <= track.length + 60; z += 34) {
+    for (let z = 0; z <= track.length + 60; z += 44) {
       const cx = getTrackCenterX(track, z);
       const y = getBaseSlopeY(track, z);
       for (const side of [-1, 1]) {
-        const x = cx + side * (track.halfWidth + 14 + ((z * 7) % 15));
+        const x = cx + side * (track.halfWidth + 18 + ((z * 7) % 16));
         if (track.biome === 'alpine') {
-          const tree = buildPineTree();
-          tree.position.set(x, y - 1.5, z);
-          tree.scale.setScalar(0.95 + ((z * 11) % 5) * 0.12);
-          this.trackGroup.add(tree);
+          // Парящие небесные острова с травой, ёлками и красно-белыми маяками!
+          const isBig = (z / 44) % 3 === 0 && side === 1;
+          const island = buildFloatingIsland(isBig, isBig ? 1.25 : 0.85 + ((z * 3) % 3) * 0.14);
+          island.position.set(x + side * (isBig ? 10 : 4), y + (isBig ? 4 : -2 + ((z * 5) % 9)), z);
+          island.rotation.y = (z * 0.05 + side) % Math.PI;
+          this.trackGroup.add(island);
+
+          // Далёкие мелкие парящие островки выше в небе
+          if ((z / 44) % 2 === 0) {
+            const farIsl = buildFloatingIsland(false, 0.55);
+            farIsl.position.set(cx + side * 62, y + 22, z + 20);
+            this.trackGroup.add(farIsl);
+          }
         } else if (track.biome === 'rooftops') {
           const h = 42 + ((z * 13) % 36);
           const bldg = new THREE.Mesh(new THREE.BoxGeometry(13, h, 15), bldgMat);
@@ -489,39 +514,27 @@ export class DownhillScene {
         }
       }
 
-      // Пушистые облака высоко в небе на дневных трассах
-      if ((track.biome === 'alpine' || track.biome === 'canyon') && z % 136 === 0) {
-        const cloud = buildCloud();
-        cloud.position.set(cx + (z % 272 === 0 ? -42 : 42), y + 48, z + 30);
-        this.trackGroup.add(cloud);
+      // Много пушистых белых облаков на разных высотах (вокруг и чуть ниже трассы!)
+      if (track.biome === 'alpine' || track.biome === 'canyon') {
+        const cloudA = buildCloud();
+        cloudA.position.set(cx + (z % 88 === 0 ? -44 : 44), y + 26, z + 15);
+        cloudA.scale.setScalar(1.3);
+        const cloudB = buildCloud();
+        cloudB.position.set(cx + (z % 88 === 0 ? 32 : -32), y - 14, z + 30);
+        cloudB.scale.setScalar(1.6);
+        this.trackGroup.add(cloudA, cloudB);
       }
     }
 
-    // Многослойные снежные горные массивы на Альпах
-    if (track.biome === 'alpine') {
-      for (let z = 90; z <= track.length + 220; z += 170) {
-        const cx = getTrackCenterX(track, z);
-        const y = getBaseSlopeY(track, z);
-        for (const side of [-1, 1]) {
-          const mtn = buildMountainPeak();
-          mtn.position.set(cx + side * 92, y - 16, z);
-          mtn.rotation.y = (z * 0.03 + side) % Math.PI;
-          mtn.scale.setScalar(0.9 + ((z * 7) % 4) * 0.15);
-          this.trackGroup.add(mtn);
-        }
-      }
-    }
-
-    // Рельефный склон / лава внизу
+    // Лава внизу на вулкане; на Альпах — открытое облачное небо (парящие острова!)
     if (pal.abyss !== null) {
       const lavaMat = new THREE.MeshBasicMaterial({ color: pal.abyss });
       const lava = new THREE.Mesh(new THREE.PlaneGeometry(300, track.length + 340), lavaMat);
       lava.rotation.x = -Math.PI / 2 + Math.atan(track.slope);
       lava.position.set(0, getBaseSlopeY(track, track.length * 0.5) - 24, track.length * 0.5);
       this.trackGroup.add(lava);
-    } else if (track.biome === 'alpine' || track.biome === 'ice' || track.biome === 'canyon') {
-      const groundColor =
-        track.biome === 'alpine' ? 0xdbe9f4 : track.biome === 'ice' ? 0x1b3b64 : 0x9c4a26;
+    } else if (track.biome === 'ice' || track.biome === 'canyon') {
+      const groundColor = track.biome === 'ice' ? 0x1b3b64 : 0x9c4a26;
       const groundMat = new THREE.MeshStandardMaterial({ color: groundColor, roughness: 0.95 });
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(340, track.length + 340), groundMat);
       ground.rotation.x = -Math.PI / 2 + Math.atan(track.slope);

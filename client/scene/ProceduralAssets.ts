@@ -9,47 +9,44 @@ export function createRoadTexture(biome: BiomeId): THREE.CanvasTexture {
   cv.height = 512;
   const ctx = cv.getContext('2d')!;
 
+  // Чистый, светлый, «игрушечный» асфальт как на референсе (без грязного шума)
   const baseColor =
     biome === 'alpine'
-      ? '#404752'
+      ? '#94a0b8'
       : biome === 'rooftops'
-        ? '#2e3044'
+        ? '#454a6b'
         : biome === 'canyon'
-          ? '#7a5236'
+          ? '#c48f65'
           : biome === 'ice'
-            ? '#6ec4e2'
-            : '#2c2528';
+            ? '#90ddf5'
+            : '#4a3d42';
 
   ctx.fillStyle = baseColor;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Зернистая фактура асфальта / камня / льда
-  for (let i = 0; i < 3200; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const alpha = 0.04 + Math.random() * 0.08;
-    ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
-    ctx.fillRect(x, y, 3, 3);
-  }
+  // Лёгкие полосы движения
+  ctx.fillStyle = 'rgba(255,255,255,0.09)';
+  ctx.fillRect(88, 0, 120, 512);
+  ctx.fillRect(304, 0, 120, 512);
 
-  // Тёмные колеи от шин
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  ctx.fillRect(110, 0, 55, 512);
-  ctx.fillRect(347, 0, 55, 512);
+  // Тонкие белые полосы вдоль краёв асфальта
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(36, 0, 6, 512);
+  ctx.fillRect(470, 0, 6, 512);
 
-  // Гоночные поребрики по краям дороги
-  const curbA = biome === 'rooftops' ? '#ff4da6' : biome === 'ice' ? '#ffffff' : '#e63946';
-  const curbB = biome === 'volcano' ? '#ff9f1c' : '#f4f6fa';
+  // Сочные красно-белые гоночные поребрики по краям дороги
+  const curbA = biome === 'rooftops' ? '#ff4da6' : biome === 'ice' ? '#38b6ff' : '#ff4757';
+  const curbB = '#ffffff';
   for (let y = 0; y < 512; y += 64) {
     ctx.fillStyle = (y / 64) % 2 === 0 ? curbA : curbB;
-    ctx.fillRect(0, y, 24, 64);
-    ctx.fillRect(488, y, 24, 64);
+    ctx.fillRect(0, y, 34, 64);
+    ctx.fillRect(478, y, 34, 64);
   }
 
-  // Центральная пунктирная разметка
-  ctx.fillStyle = biome === 'volcano' ? '#ff9f1c' : '#fff2c2';
-  for (let y = 16; y < 512; y += 128) {
-    ctx.fillRect(250, y, 12, 72);
+  // Чистая светлая центральная разметка
+  ctx.fillStyle = biome === 'volcano' ? '#ffb703' : '#e6efff';
+  for (let y = 20; y < 512; y += 128) {
+    ctx.fillRect(251, y, 10, 70);
   }
 
   const tex = new THREE.CanvasTexture(cv);
@@ -217,9 +214,10 @@ export function createSkyTexture(biome: BiomeId): THREE.CanvasTexture {
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   if (biome === 'alpine') {
-    grad.addColorStop(0, '#1e6bb8');
-    grad.addColorStop(0.55, '#6ec1f5');
-    grad.addColorStop(1, '#e8f4fc');
+    grad.addColorStop(0, '#2ea4ff');
+    grad.addColorStop(0.52, '#6ed0ff');
+    grad.addColorStop(0.85, '#b8ecff');
+    grad.addColorStop(1, '#eaf8ff');
   } else if (biome === 'rooftops') {
     grad.addColorStop(0, '#0d0b24');
     grad.addColorStop(0.55, '#2b1952');
@@ -628,19 +626,94 @@ export function buildDetailedChassis(
 
 export function buildPineTree(): THREE.Group {
   const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x22573f, roughness: 0.85 });
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xedf6ff, roughness: 0.7 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa46c3d, roughness: 0.8 });
+  const leafDark = new THREE.MeshStandardMaterial({ color: 0x2cb852, roughness: 0.65, flatShading: true });
+  const leafLight = new THREE.MeshStandardMaterial({ color: 0x45d664, roughness: 0.65, flatShading: true });
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 3.5, 6), trunkMat);
-  trunk.position.y = 1.75;
-  const c1 = new THREE.Mesh(new THREE.ConeGeometry(4.2, 5.5, 7), leafMat);
-  c1.position.y = 5.5;
-  const c2 = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5.0, 7), leafMat);
-  c2.position.y = 8.8;
-  const c3 = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.8, 7), snowMat);
-  c3.position.y = 11.8;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 2.8, 7), trunkMat);
+  trunk.position.y = 1.4;
+  const c1 = new THREE.Mesh(new THREE.ConeGeometry(4.0, 5.2, 7), leafDark);
+  c1.position.y = 4.6;
+  const c2 = new THREE.Mesh(new THREE.ConeGeometry(3.0, 4.8, 7), leafLight);
+  c2.position.y = 7.8;
+  const c3 = new THREE.Mesh(new THREE.ConeGeometry(1.9, 3.4, 7), leafLight);
+  c3.position.y = 10.6;
   g.add(trunk, c1, c2, c3);
+  return g;
+}
+
+// Парящий небесный остров с каменной нижней частью, лаймовой травой, ёлками, кустами и опциональным маяком!
+export function buildFloatingIsland(withLighthouse: boolean, scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x9b8aa0, roughness: 0.85, flatShading: true });
+  const dirtMat = new THREE.MeshStandardMaterial({ color: 0xb88c68, roughness: 0.85, flatShading: true });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x6dd957, roughness: 0.65, flatShading: true });
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x3ec957, roughness: 0.65 });
+
+  // Конусно-гранёная скала снизу
+  const rock = new THREE.Mesh(new THREE.ConeGeometry(13, 18, 7), rockMat);
+  rock.rotation.x = Math.PI;
+  rock.position.y = -9.5;
+  // Средний слой земли
+  const dirt = new THREE.Mesh(new THREE.CylinderGeometry(13.2, 11.5, 2.2, 7), dirtMat);
+  dirt.position.y = -1.2;
+  // Сочная зелёная травяная шапка сверху
+  const grass = new THREE.Mesh(new THREE.CylinderGeometry(14.0, 13.4, 2.0, 7), grassMat);
+  grass.position.y = 0.7;
+  g.add(rock, dirt, grass);
+
+  // Деревья и кусты на острове
+  const t1 = buildPineTree();
+  t1.position.set(-5.2, 1.5, -2.5);
+  t1.scale.setScalar(0.85);
+  const t2 = buildPineTree();
+  t2.position.set(5.5, 1.5, 1.5);
+  t2.scale.setScalar(0.7);
+  const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0, 1), bushMat);
+  bush.position.set(2.8, 2.2, -5.0);
+  g.add(t1, t2, bush);
+
+  // Красно-белый маяк как на референсе!
+  if (withLighthouse) {
+    const lh = new THREE.Group();
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xe84848, roughness: 0.55 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.55 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b3245, roughness: 0.5 });
+
+    const s1 = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.6, 3.4, 10), whiteMat);
+    s1.position.y = 1.7;
+    const s2 = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, 3.2, 10), redMat);
+    s2.position.y = 5.0;
+    const s3 = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 2.8, 10), whiteMat);
+    s3.position.y = 8.0;
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1.6, 10), darkMat);
+    lamp.position.y = 10.2;
+    const dome = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.2, 10), redMat);
+    dome.position.y = 12.1;
+    lh.add(s1, s2, s3, lamp, dome);
+    lh.position.set(0.5, 1.5, -1.0);
+    g.add(lh);
+  }
+
+  g.scale.setScalar(scale);
+  return g;
+}
+
+export function buildWoodenFenceSegment(length: number): THREE.Group {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb67d4a, roughness: 0.8 });
+  const postGeo = new THREE.BoxGeometry(0.42, 1.8, 0.42);
+  const railGeo = new THREE.BoxGeometry(0.24, 0.34, length);
+
+  const p1 = new THREE.Mesh(postGeo, woodMat);
+  p1.position.set(0, 0.9, -length * 0.42);
+  const p2 = new THREE.Mesh(postGeo, woodMat);
+  p2.position.set(0, 0.9, length * 0.42);
+  const rTop = new THREE.Mesh(railGeo, woodMat);
+  rTop.position.set(0, 1.45, 0);
+  const rBot = new THREE.Mesh(railGeo, woodMat);
+  rBot.position.set(0, 0.78, 0);
+  g.add(p1, p2, rTop, rBot);
   return g;
 }
 
