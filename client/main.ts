@@ -22,6 +22,7 @@ const playedSoundIds = new Set<number>();
 const keys = new Set<string>();
 let queuedGadget = false;
 let queuedJump = false;
+let queuedDash = false;
 
 const net = new ClientNet({
   onRoomState: (room) => {
@@ -150,6 +151,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' || e.code === 'KeyF') {
     queuedGadget = true;
   }
+  if (e.code === 'KeyQ') {
+    queuedDash = true;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     queuedJump = true;
@@ -164,9 +168,14 @@ window.addEventListener('keyup', (e) => {
 });
 
 canvasContainer.addEventListener('pointerdown', (e) => {
-  if (!inMatch || e.button !== 0) return;
+  if (!inMatch) return;
   sound.unlock();
-  queuedGadget = true;
+  if (e.button === 0) queuedGadget = true;
+  if (e.button === 2) queuedDash = true;
+});
+
+canvasContainer.addEventListener('contextmenu', (e) => {
+  if (inMatch) e.preventDefault();
 });
 
 // --- Главный цикл 60 fps ---
@@ -193,9 +202,11 @@ function loop(now: number): void {
       useGadget: queuedGadget,
       jump: queuedJump,
       drift: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      dash: queuedDash,
     };
     queuedGadget = false;
     queuedJump = false;
+    queuedDash = false;
     net.sendInput(input);
   }
 

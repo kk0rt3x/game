@@ -166,6 +166,16 @@ export class SoundEngine {
       case 'trick':
         this.playChime([587, 784, 1175]);
         break;
+      case 'wall_break':
+        this.playExplosion();
+        this.playMetalClank();
+        break;
+      case 'drift_boost':
+        this.playWhoosh(320, 1080, 0.38);
+        break;
+      case 'dash':
+        this.playWhoosh(220, 620, 0.22);
+        break;
       case 'mine_drop':
         this.playTone(300, 180, 0.12, 'triangle', 0.14);
         break;

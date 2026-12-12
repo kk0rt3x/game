@@ -326,6 +326,7 @@ wss.on('connection', (ws) => {
         useGadget: Boolean(inp.useGadget),
         jump: Boolean(inp.jump),
         drift: Boolean(inp.drift),
+        dash: Boolean(inp.dash),
       });
       return;
     }

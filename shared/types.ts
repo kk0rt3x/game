@@ -64,6 +64,27 @@ export interface TrackCrateSpot {
   z: number;
 }
 
+export interface TrackCurve {
+  zStart: number;
+  zEnd: number;
+  amp: number; // смещение центра дороги по X в середине дуги
+}
+
+export interface TrackShortcut {
+  xOffset: number; // смещение центра шортката от центра основной дороги
+  zStart: number;
+  zEnd: number;
+  width: number;
+  hasBoost?: boolean;
+}
+
+export interface TrackWall {
+  id: string;
+  x: number; // локальный X относительно центра дороги
+  z: number;
+  width: number;
+}
+
 export interface TrackDef {
   id: string;
   name: string;
@@ -73,6 +94,9 @@ export interface TrackDef {
   halfWidth: number; // полуширина трассы по X
   slope: number; // уклон вниз (tan угла, например 0.22)
   hasGuardrails: boolean; // есть ли бортики (false = можно выбить в пропасть!)
+  curves?: TrackCurve[];
+  shortcuts?: TrackShortcut[];
+  walls?: TrackWall[];
   ramps: TrackRamp[];
   boostPads: TrackBoostPad[];
   obstacles: TrackObstacle[];
@@ -86,9 +110,10 @@ export interface TrackDef {
 export interface PlayerInput {
   throttle: number; // -1..1 (W/S)
   steer: number; // -1..1 (A/D)
-  useGadget: boolean; // E / ЛКМ / Shift
-  jump: boolean; // Space (с пружинными колёсами)
-  drift: boolean; // Shift / Ctrl
+  useGadget: boolean; // E / ЛКМ
+  jump: boolean; // Space (прыжок / бочка в воздухе)
+  drift: boolean; // Shift (дрифт-турбо)
+  dash?: boolean; // Q / ПКМ (таран-рывок)
 }
 
 // --- Живое состояние симуляции ---
@@ -125,6 +150,10 @@ export interface RacerState {
   nitroTimer: number;
   stunTimer: number;
   autoBoostTimer: number;
+  driftCharge: number; // 0..2 (уровень 1 >= 0.7, уровень 2 >= 1.5)
+  dashCooldown: number; // кулдаун таран-рывка (сек)
+  dashTimer: number; // активный таран-рывок (>0)
+  tumbling: boolean; // кувыркается после взрыва/падения
 
   // Боевой гаджет и апгрейды
   gadget: GadgetId | null;
@@ -203,7 +232,10 @@ export type GameEventType =
   | 'countdown'
   | 'go'
   | 'draft_pick'
-  | 'trick';
+  | 'trick'
+  | 'wall_break'
+  | 'drift_boost'
+  | 'dash';
 
 export interface GameEvent {
   id: number;
@@ -255,6 +287,7 @@ export interface GameSnapshot {
   mines: MineState[];
   lasers: LaserStrikeState[];
   harpoons: HarpoonBeamState[];
+  brokenWalls: string[];
   draftChoices: DraftChoiceState[];
   teamScores: [number, number];
   events: GameEvent[];

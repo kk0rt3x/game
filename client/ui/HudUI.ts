@@ -92,6 +92,10 @@ export class HudUI {
         <div class="hud-box speed-box">
           <div class="place-big" id="hud-place">#1 / 4</div>
           <div class="speed-big" id="hud-speed">0 <span>км/ч</span></div>
+          <div class="drift-dash-row">
+            <span class="dash-pill ready" id="hud-dash">⚡ Таран [Q/ПКМ]</span>
+          </div>
+          <div class="drift-bar-track"><div class="drift-bar-fill" id="hud-drift-bar" style="width:0%"></div></div>
         </div>
       </div>
     `;
@@ -210,7 +214,7 @@ export class HudUI {
     for (const ev of snap.events) {
       if (this.seenEventIds.has(ev.id)) continue;
       this.seenEventIds.add(ev.id);
-      if (ev.racerId === me.id && ev.type === 'trick' && ev.text) {
+      if (ev.racerId === me.id && (ev.type === 'trick' || ev.type === 'drift_boost' || ev.type === 'wall_break') && ev.text) {
         this.showToast(`⚡ ${ev.text}`);
       } else if (ev.racerId === me.id && ev.type === 'gadget_pickup' && ev.text) {
         this.showToast(`🎁 Подобран гаджет: ${ev.text}!`);
@@ -256,10 +260,28 @@ export class HudUI {
       `;
     }
 
-    // Место и скорость
+    // Место, скорость, заряд дрифта и кулдаун таран-рывка
     this.placeEl.textContent = `#${me.place} / ${snap.racers.length}`;
     const kmh = Math.round(me.vz * 3.6);
     this.speedEl.innerHTML = `${kmh} <span>км/ч</span>`;
+
+    const dashEl = this.root.querySelector('#hud-dash') as HTMLSpanElement | null;
+    if (dashEl) {
+      if (me.dashCooldown <= 0) {
+        dashEl.textContent = '⚡ Таран [Q/ПКМ]';
+        dashEl.className = 'dash-pill ready';
+      } else {
+        dashEl.textContent = `Таран: ${me.dashCooldown.toFixed(1)} с`;
+        dashEl.className = 'dash-pill cd';
+      }
+    }
+    const driftBar = this.root.querySelector('#hud-drift-bar') as HTMLDivElement | null;
+    if (driftBar) {
+      const pct = Math.min(100, (me.driftCharge / 2.0) * 100);
+      driftBar.style.width = `${pct}%`;
+      driftBar.className =
+        'drift-bar-fill ' + (me.driftCharge >= 1.5 ? 'lvl2' : me.driftCharge >= 0.7 ? 'lvl1' : '');
+    }
   }
 
   private showToast(text: string): void {

@@ -36,6 +36,31 @@ describe('Scrap Downhill — /shared simulation', () => {
     expect(p1.vz).toBeGreaterThan(20);
   });
 
+  it('charges drift-turbo and fires dash on command', () => {
+    const setups = DownhillEngine.createSoloSetups('Дрифтер', 'cart', 'duel', 1, 202);
+    const engine = new DownhillEngine(setups, 'duel', 202);
+    for (let i = 0; i < 65; i++) engine.tick(GAME_CONFIG.TICK_DT);
+
+    // Разгоняемся и держим дрифт с поворотом 1.2 секунды
+    for (let i = 0; i < 25; i++) {
+      engine.setInput('player1', { throttle: 1, steer: 0, useGadget: false, jump: false, drift: false });
+      engine.tick(GAME_CONFIG.TICK_DT);
+    }
+    for (let i = 0; i < 22; i++) {
+      engine.setInput('player1', { throttle: 1, steer: 1, useGadget: false, jump: false, drift: true });
+      engine.tick(GAME_CONFIG.TICK_DT);
+    }
+    let p1 = engine.getSnapshot().racers.find((r) => r.id === 'player1')!;
+    expect(p1.driftCharge).toBeGreaterThanOrEqual(0.7);
+
+    // Отпускаем дрифт -> срабатывает мини-турбо, плюс жмём таран-рывок (dash)
+    engine.setInput('player1', { throttle: 1, steer: 0, useGadget: false, jump: false, drift: false, dash: true });
+    engine.tick(GAME_CONFIG.TICK_DT);
+    p1 = engine.getSnapshot().racers.find((r) => r.id === 'player1')!;
+    expect(p1.boostTimer).toBeGreaterThan(0.5);
+    expect(p1.dashCooldown).toBeGreaterThan(2.5);
+  });
+
   it('completes a full 5-round tournament with draft upgrades in teams2v2', () => {
     const setups = [
       { id: 'b1', name: 'Бот1', vehicle: 'bathtub' as const, isBot: true, team: 0 as const },

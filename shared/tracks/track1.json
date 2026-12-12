@@ -7,6 +7,17 @@
   "halfWidth": 15,
   "slope": 0.2,
   "hasGuardrails": true,
+  "curves": [
+    { "zStart": 140, "zEnd": 460, "amp": 22 },
+    { "zStart": 540, "zEnd": 920, "amp": -24 }
+  ],
+  "shortcuts": [
+    { "xOffset": 18.5, "zStart": 420, "zEnd": 560, "width": 6.5, "hasBoost": true }
+  ],
+  "walls": [
+    { "id": "t1_w1", "x": 14, "z": 422, "width": 7 },
+    { "id": "t1_w2", "x": 0, "z": 635, "width": 8 }
+  ],
   "ramps": [
     { "x": 0, "z": 160, "width": 10, "length": 18, "height": 4.2, "launchVy": 15 },
     { "x": -6, "z": 410, "width": 9, "length": 18, "height": 4.5, "launchVy": 16 },

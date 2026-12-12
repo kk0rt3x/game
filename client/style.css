@@ -752,6 +752,52 @@ select:focus {
   color: var(--muted);
 }
 
+.drift-dash-row {
+  margin-top: 4px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dash-pill {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.dash-pill.ready {
+  background: rgba(255, 209, 92, 0.22);
+  color: var(--gold);
+  border: 1px solid var(--gold);
+}
+
+.dash-pill.cd {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+
+.drift-bar-track {
+  margin-top: 6px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.drift-bar-fill {
+  height: 100%;
+  background: rgba(255, 255, 255, 0.5);
+  transition: width 0.06s linear;
+}
+
+.drift-bar-fill.lvl1 {
+  background: var(--cyan);
+}
+
+.drift-bar-fill.lvl2 {
+  background: linear-gradient(90deg, #ff7b29, #ff2a85);
+}
+
 /* --- Рогалик-драфт --- */
 
 .draft-timer {

@@ -1,6 +1,6 @@
 import type { DownhillEngine } from './engine.js';
 import { SeededRng } from './rng.js';
-import { getObstaclePos } from './trackMath.js';
+import { getObstaclePos, getTrackCenterX } from './trackMath.js';
 import type { PlayerInput, RacerState } from './types.js';
 
 // ИИ-боты для гонщиков: объезжают пропасти и препятствия, охотятся за ящиками и бустами, применяют гаджеты
@@ -20,18 +20,19 @@ export class DownhillBotAI {
     for (const bot of snap.racers) {
       if (!bot.isBot || bot.finished || bot.respawnTimer > 0) continue;
 
-      let desiredX = 0;
+      const lookCx = getTrackCenterX(track, bot.z + 16);
+      let desiredX = lookCx;
 
       // 1. Если впереди пропасть — целимся либо в трамплин перед ней, либо в мост
       let gapTarget: number | null = null;
       for (const g of track.gaps) {
         if (g.zStart > bot.z && g.zStart - bot.z < 55) {
-          // Ищем трамплин прямо перед пропастью
+          const gCx = getTrackCenterX(track, g.zStart);
           const ramp = track.ramps.find((rmp) => rmp.z + rmp.length <= g.zStart + 6 && g.zStart - rmp.z < 40);
-          if (ramp && Math.abs(bot.x - ramp.x) < 9) {
-            gapTarget = ramp.x;
+          if (ramp && Math.abs(bot.x - (gCx + ramp.x)) < 10) {
+            gapTarget = gCx + ramp.x;
           } else if (g.bridgeX !== undefined) {
-            gapTarget = g.bridgeX;
+            gapTarget = gCx + g.bridgeX;
           }
           break;
         }
@@ -58,12 +59,12 @@ export class DownhillBotAI {
           for (const b of track.boostPads) {
             const dz = b.z - bot.z;
             if (dz > 4 && dz < 45) {
-              bestTarget = b.x;
+              bestTarget = getTrackCenterX(track, b.z) + b.x;
               break;
             }
           }
         }
-        desiredX = bestTarget ?? Math.sin(snap.raceTime * 0.6 + bot.place) * (track.halfWidth * 0.35);
+        desiredX = bestTarget ?? lookCx + Math.sin(snap.raceTime * 0.6 + bot.place) * (track.halfWidth * 0.3);
       }
 
       // 3. Объезд ближайшего препятствия
@@ -72,14 +73,14 @@ export class DownhillBotAI {
         if (dz > 0 && dz < 26) {
           const pos = getObstaclePos(track, obs, snap.raceTime);
           if (Math.abs(desiredX - pos.x) < obs.radius + 3.0) {
-            desiredX = pos.x >= 0 ? pos.x - obs.radius - 4.2 : pos.x + obs.radius + 4.2;
+            desiredX = pos.x >= lookCx ? pos.x - obs.radius - 4.2 : pos.x + obs.radius + 4.2;
           }
         }
       }
 
-      // Держимся внутри безопасных краёв
+      // Держимся внутри безопасных краёв извилистой дороги
       const safeEdge = track.halfWidth - 2.6;
-      desiredX = Math.max(-safeEdge, Math.min(safeEdge, desiredX));
+      desiredX = Math.max(lookCx - safeEdge, Math.min(lookCx + safeEdge, desiredX));
 
       const dx = desiredX - bot.x;
       const steer = Math.max(-1, Math.min(1, dx * 0.25));

@@ -2,9 +2,11 @@ import { BOT_NAMES, GAME_CONFIG, GADGETS, UPGRADES, VEHICLES } from './config.js
 import { SeededRng } from './rng.js';
 import {
   findRampAt,
+  findShortcutAt,
   getBaseSlopeY,
   getObstaclePos,
   getSurfaceY,
+  getTrackCenterX,
   isOnBoostPad,
   isOnIce,
 } from './trackMath.js';
@@ -86,6 +88,7 @@ export class DownhillEngine {
   private mines: MineState[] = [];
   private lasers: LaserStrikeState[] = [];
   private harpoons: HarpoonBeamState[] = [];
+  private brokenWalls = new Set<string>();
   private draftChoices: DraftChoiceState[] = [];
   private teamScores: [number, number] = [0, 0];
 
@@ -133,6 +136,10 @@ export class DownhillEngine {
         nitroTimer: 0,
         stunTimer: 0,
         autoBoostTimer: 0,
+        driftCharge: 0,
+        dashCooldown: 0,
+        dashTimer: 0,
+        tumbling: false,
         gadget: null,
         upgrades: [],
         place: idx + 1,
@@ -192,12 +199,13 @@ export class DownhillEngine {
     this.mines = [];
     this.lasers = [];
     this.harpoons = [];
+    this.brokenWalls.clear();
     this.draftChoices = [];
 
-    // Расставляем ящики с гаджетами
+    // Расставляем ящики с гаджетами с учётом поворотов трассы
     this.crates = this.track.crates.map((c) => ({
       id: c.id,
-      x: c.x,
+      x: getTrackCenterX(this.track, c.z) + c.x,
       y: getBaseSlopeY(this.track, c.z) + 1.2,
       z: c.z,
       respawnTimer: 0,
@@ -236,6 +244,10 @@ export class DownhillEngine {
       r.nitroTimer = 0;
       r.stunTimer = 0;
       r.autoBoostTimer = 0;
+      r.driftCharge = 0;
+      r.dashCooldown = 0;
+      r.dashTimer = 0;
+      r.tumbling = false;
       r.gadget = null;
       r.finished = false;
       r.finishTime = null;
@@ -272,6 +284,7 @@ export class DownhillEngine {
       useGadget: Boolean(input.useGadget),
       jump: Boolean(input.jump),
       drift: Boolean(input.drift),
+      dash: Boolean(input.dash),
     });
   }
 
@@ -400,8 +413,9 @@ export class DownhillEngine {
     // 3. Столкновения машина-машина (таран!)
     this.resolveRacerCollisions();
 
-    // 4. Препятствия на трассе
+    // 4. Препятствия и разрушаемые стены на трассе
     this.resolveObstacleCollisions();
+    this.resolveWallCollisions();
 
     // 5. Подбор ящиков с гаджетами
     this.resolveCratePickups();
@@ -428,7 +442,22 @@ export class DownhillEngine {
     }
 
     if (r.respawnTimer > 0) {
+      // Смешной кувырок тачки по склону до респауна!
       r.respawnTimer -= dt;
+      r.tumbling = true;
+      r.vy -= GAME_CONFIG.GRAVITY * dt;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.z += r.vz * dt;
+      r.vx *= 0.98;
+      r.vz *= 0.96;
+      r.pitch += 9.5 * dt;
+      r.roll += 11.5 * dt;
+      const baseY = getBaseSlopeY(this.track, r.z);
+      if (r.y < baseY + 0.4) {
+        r.y = baseY + 0.4;
+        r.vy = Math.abs(r.vy) * 0.45;
+      }
       if (r.respawnTimer <= 0) {
         this.respawnRacer(r);
       }
@@ -439,6 +468,8 @@ export class DownhillEngine {
     r.boostTimer = Math.max(0, r.boostTimer - dt);
     r.nitroTimer = Math.max(0, r.nitroTimer - dt);
     r.stunTimer = Math.max(0, r.stunTimer - dt);
+    r.dashCooldown = Math.max(0, r.dashCooldown - dt);
+    r.dashTimer = Math.max(0, r.dashTimer - dt);
 
     // Двойной бак нитро: авто-ускорение каждые 9 с
     if (r.upgrades.includes('double_boost')) {
@@ -527,20 +558,54 @@ export class DownhillEngine {
       }
     }
 
+    // Дрифт-турбо (как в Mario Kart: держи Shift + руль -> заряд -> отпустил и выстрелил!)
+    if (r.grounded && input.drift && Math.abs(input.steer) > 0.2 && r.vz > 15) {
+      r.driftCharge = Math.min(2.0, r.driftCharge + dt * 0.95);
+    } else if (r.driftCharge > 0) {
+      if (r.driftCharge >= 1.5) {
+        const dur = 1.75 * (hasDoubleBoost ? 1.45 : 1.0);
+        r.boostTimer = Math.max(r.boostTimer, dur);
+        this.emitEvent('drift_boost', r.x, r.y + 0.5, r.z, r.id, undefined, 'СУПЕР-ДРИФТ! 🔥');
+      } else if (r.driftCharge >= 0.7) {
+        const dur = 0.95 * (hasDoubleBoost ? 1.45 : 1.0);
+        r.boostTimer = Math.max(r.boostTimer, dur);
+        this.emitEvent('drift_boost', r.x, r.y + 0.5, r.z, r.id, undefined, 'МИНИ-ТУРБО! ⚡');
+      }
+      r.driftCharge = 0;
+    }
+
+    // Таран-рывок (Q / ПКМ, кулдаун 3.5 с)
+    if (input.dash && r.dashCooldown <= 0 && r.grounded) {
+      r.dashCooldown = 3.5;
+      r.dashTimer = 0.38;
+      r.vx += (input.steer !== 0 ? Math.sign(input.steer) * 20 : 0);
+      r.vz = Math.min(GAME_CONFIG.NITRO_SPEED, r.vz + 14);
+      this.emitEvent('dash', r.x, r.y + 0.6, r.z, r.id);
+      input.dash = false;
+    }
+
     // Интеграция позиции
     const prevZ = r.z;
     r.x += r.vx * dt;
     r.z += r.vz * dt;
 
-    // Бортики на трассах с ограждением
-    if (this.track.hasGuardrails) {
+    // Бортики на трассах с ограждением (с учётом поворотов и боковых шорткатов!)
+    if (this.track.hasGuardrails && !findShortcutAt(this.track, r.x, r.z)) {
+      const cx = getTrackCenterX(this.track, r.z);
+      const localX = r.x - cx;
       const limit = this.track.halfWidth - GAME_CONFIG.VEHICLE_RADIUS;
-      if (r.x < -limit) {
-        r.x = -limit;
-        r.vx = Math.abs(r.vx) * 0.45;
-      } else if (r.x > limit) {
-        r.x = limit;
-        r.vx = -Math.abs(r.vx) * 0.45;
+      // Проверяем, не едет ли игрок в открытый шорткат сбоку
+      const scNearby = this.track.shortcuts?.some(
+        (sc) => r.z >= sc.zStart - 8 && r.z <= sc.zEnd + 8 && Math.sign(sc.xOffset) === Math.sign(localX),
+      );
+      if (!scNearby) {
+        if (localX < -limit) {
+          r.x = cx - limit;
+          r.vx = Math.abs(r.vx) * 0.45;
+        } else if (localX > limit) {
+          r.x = cx + limit;
+          r.vx = -Math.abs(r.vx) * 0.45;
+        }
       }
     }
 
@@ -642,8 +707,14 @@ export class DownhillEngine {
           const relVz = a.vz - b.vz;
           const relSpeed = Math.hypot(relVx, relVz);
 
-          const wA = VEHICLES[a.vehicle].weight * (a.upgrades.includes('ram_plow') ? 1.65 : 1) * (a.nitroTimer > 0 ? 2 : 1);
-          const wB = VEHICLES[b.vehicle].weight * (b.upgrades.includes('ram_plow') ? 1.65 : 1) * (b.nitroTimer > 0 ? 2 : 1);
+          const wA =
+            VEHICLES[a.vehicle].weight *
+            (a.upgrades.includes('ram_plow') ? 1.65 : 1) *
+            (a.nitroTimer > 0 || a.dashTimer > 0 ? 2.1 : 1);
+          const wB =
+            VEHICLES[b.vehicle].weight *
+            (b.upgrades.includes('ram_plow') ? 1.65 : 1) *
+            (b.nitroTimer > 0 || b.dashTimer > 0 ? 2.1 : 1);
           const totalW = wA + wB;
 
           const impulse = Math.max(GAME_CONFIG.RAM_KNOCKBACK * 0.55, relSpeed * 0.9);
@@ -692,6 +763,28 @@ export class DownhillEngine {
             this.emitEvent('ram', pos.x, pos.y + 1, pos.z, r.id);
             this.damageRacer(r, 20, null, 'влетел в препятствие');
           }
+        }
+      }
+    }
+  }
+
+  private resolveWallCollisions(): void {
+    if (!this.track.walls) return;
+    for (const w of this.track.walls) {
+      if (this.brokenWalls.has(w.id)) continue;
+      const wx = getTrackCenterX(this.track, w.z) + w.x;
+      const wy = getBaseSlopeY(this.track, w.z);
+
+      for (const r of this.racers) {
+        if (r.respawnTimer > 0 || r.finished) continue;
+        if (Math.abs(r.z - w.z) < 2.4 && Math.abs(r.x - wx) <= w.width * 0.5 + GAME_CONFIG.VEHICLE_RADIUS) {
+          this.brokenWalls.add(w.id);
+          this.emitEvent('wall_break', wx, wy + 1.5, w.z, r.id, undefined, 'СТЕНА ПРОБИТА!');
+          const powerRam = r.nitroTimer > 0 || r.dashTimer > 0 || r.upgrades.includes('ram_plow');
+          if (!powerRam) {
+            r.vz *= 0.72;
+          }
+          break;
         }
       }
     }
@@ -984,29 +1077,34 @@ export class DownhillEngine {
 
   private destroyRacer(r: RacerState, message: string): void {
     r.respawnTimer = GAME_CONFIG.RESPAWN_DELAY_SEC;
-    r.vx = 0;
-    r.vy = 0;
-    r.vz = 0;
+    r.tumbling = true;
+    r.driftCharge = 0;
+    r.vx = (this.rng.next() - 0.5) * 18;
+    r.vy = 13 + this.rng.next() * 5;
+    r.vz = Math.max(8, r.vz * 0.65);
     this.emitEvent('explosion', r.x, r.y + 0.8, r.z, r.id);
     this.pushFeed(`💥 ${message}`, 'hit');
   }
 
   private respawnRacer(r: RacerState): void {
     const safeZ = Math.max(4, r.z - 22);
-    // Ищем безопасный X (если попали в пропасть с мостом — ставим на мост)
-    let safeX = 0;
+    const cx = getTrackCenterX(this.track, safeZ);
+    let localSafeX = 0;
     for (const g of this.track.gaps) {
       if (safeZ >= g.zStart - 3 && safeZ <= g.zEnd + 3) {
-        safeX = g.bridgeX ?? 0;
+        localSafeX = g.bridgeX ?? 0;
       }
     }
-    r.x = safeX;
+    r.x = cx + localSafeX;
     r.z = safeZ;
     r.y = getBaseSlopeY(this.track, safeZ) + 0.5;
     r.vx = 0;
     r.vy = 0;
     r.vz = 14;
+    r.pitch = -Math.atan(this.track.slope);
+    r.roll = 0;
     r.grounded = true;
+    r.tumbling = false;
     r.hp = r.maxHp;
     r.brokenParts = [];
     r.invulnTimer = 2.0;
@@ -1126,6 +1224,7 @@ export class DownhillEngine {
       mines: this.mines.map((m) => ({ ...m })),
       lasers: this.lasers.map((l) => ({ ...l })),
       harpoons: this.harpoons.map((h) => ({ ...h })),
+      brokenWalls: Array.from(this.brokenWalls),
       draftChoices: this.draftChoices.map((d) => ({ ...d, options: [...d.options] })),
       teamScores: [...this.teamScores] as [number, number],
       events: this.events.slice(),

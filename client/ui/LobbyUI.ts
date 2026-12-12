@@ -144,10 +144,11 @@ export class LobbyUI {
         </div>
 
         <div class="controls-strip">
-          <span><b>W/A/S/D</b> или <b>Стрелки</b> — газ и руль</span>
-          <span><b>E</b> или <b>Клик</b> — гаджет</span>
-          <span><b>Shift</b> — дрифт</span>
-          <span><b>Space</b> — прыжок (с пружинами)</span>
+          <span><b>W/A/S/D</b> — газ и руль</span>
+          <span><b>E / ЛКМ</b> — гаджет</span>
+          <span><b>Shift</b> — дрифт-турбо</span>
+          <span><b>Q / ПКМ</b> — таран-рывок</span>
+          <span><b>Space</b> — прыжок / бочка в воздухе</span>
         </div>
       </div>
     `;
