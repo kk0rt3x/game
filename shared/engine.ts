@@ -732,13 +732,14 @@ export class DownhillEngine {
       r.boostTimer = Math.max(r.boostTimer, dur);
     }
 
-    // Углы поворота/крена для зрелищного 3D
+    // Углы поворота/крена для зрелищного 3D (в Three.js +rotation.x наклоняет нос +Z вниз вдоль склона!)
     r.yaw = clamp(r.vx * 0.028, -0.55, 0.55);
+    const slopePitch = Math.atan(this.track.slope);
     r.pitch = r.grounded
       ? rampHit
-        ? 0.22
-        : -Math.atan(this.track.slope)
-      : clamp(r.vy * 0.025, -0.5, 0.5);
+        ? slopePitch - Math.atan2(rampHit.ramp.height, rampHit.ramp.length)
+        : slopePitch
+      : clamp(-r.vy * 0.022, -0.48, 0.48);
     const brokenTilt = missingWheels > 0 ? Math.sin(this.raceTime * 10) * 0.06 * missingWheels : 0;
     r.roll = clamp(-r.vx * 0.022 + brokenTilt, -0.45, 0.45);
 

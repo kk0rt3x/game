@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { VEHICLES } from '../../shared/config.js';
-import { getBaseSlopeY, getObstaclePos, getTrackCenterX, getTrackSlopeX } from '../../shared/trackMath.js';
+import { getBaseSlopeY, getObstaclePos, getSurfaceY, getTrackCenterX, getTrackSlopeX } from '../../shared/trackMath.js';
 import { getTrackById } from '../../shared/tracks/index.js';
 import type {
   BiomeId,
@@ -368,17 +368,18 @@ export class DownhillScene {
       this.addCurvedRibbon(track, iz.zStart, iz.zEnd, width - 0.8, 0, 0.08, iceMat, true, 20);
     }
 
-    // Трамплины с контрастными стрелками-шевронами
+    // Трамплины с контрастными стрелками-шевронами (верхняя грань точно совпадает с физической поверхностью!)
     const rampMat = new THREE.MeshStandardMaterial({ map: this.rampTex, roughness: 0.4 });
     for (const r of track.ramps) {
       const midZ = r.z + r.length * 0.5;
       const cx = getTrackCenterX(track, midZ);
       const baseMidY = getBaseSlopeY(track, midZ);
-      const wedge = new THREE.Mesh(new THREE.BoxGeometry(r.width, 0.75, r.length), rampMat);
+      const rampThickness = 0.72;
+      const wedge = new THREE.Mesh(new THREE.BoxGeometry(r.width, rampThickness, r.length), rampMat);
       wedge.castShadow = true;
       wedge.receiveShadow = true;
       const rampPitch = Math.atan2(r.height, r.length);
-      wedge.position.set(cx + r.x, baseMidY + r.height * 0.45, midZ);
+      wedge.position.set(cx + r.x, baseMidY + r.height * 0.5 - rampThickness * 0.5, midZ);
       wedge.rotation.set(slopeAngle - rampPitch, Math.atan(getTrackSlopeX(track, midZ)), 0);
       this.trackGroup.add(wedge);
     }
@@ -732,7 +733,7 @@ export class DownhillScene {
     const vDef = VEHICLES[build.chassis];
     buildDetailedChassis(build.chassis, this.garageCarGroup, '#e84828', vDef.accentHex);
 
-    const wy = build.wheels === 'wheels_monster' ? 0.8 : 0.55;
+    const wy = build.wheels === 'wheels_monster' ? 0.84 : 0.6;
     for (const [x, z] of [
       [-1.2, 1.15],
       [1.2, 1.15],
@@ -769,7 +770,7 @@ export class DownhillScene {
 
     // 4 колеса / лыжи / пружины / монстр-шины из сборки игрока!
     const wheelKind = racer.build?.wheels ?? 'wheels_std';
-    const wy = wheelKind === 'wheels_monster' ? 0.78 : 0.55;
+    const wy = wheelKind === 'wheels_monster' ? 0.84 : 0.6;
     const makeWheel = (x: number, z: number): THREE.Group => {
       const w = buildDetailedWheel(wheelKind);
       w.position.set(x, wy, z);
@@ -1046,7 +1047,7 @@ export class DownhillScene {
     for (const r of snap.racers) {
       activeIds.add(r.id);
       if (r.id === myRacerId) focusRacer = r;
-      this.syncRacerVisual(r, dt, r.id === myRacerId);
+      this.syncRacerVisual(r, track, dt, r.id === myRacerId);
     }
     if (!focusRacer && snap.racers.length > 0) focusRacer = snap.racers[0];
 
@@ -1118,19 +1119,38 @@ export class DownhillScene {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private syncRacerVisual(r: RacerState, dt: number, isMe: boolean): void {
+  private syncRacerVisual(r: RacerState, track: TrackDef, dt: number, isMe: boolean): void {
     const vis = this.getOrCreateVehicle(r);
     vis.root.visible = r.respawnTimer <= 0 || r.tumbling;
 
-    vis.root.position.x += (r.x - vis.root.position.x) * Math.min(1, dt * 18);
-    // Лёгкая поправка высоты при крене, чтобы шины не врезались в асфальт в поворотах
-    const rollLift = r.grounded && !r.tumbling ? Math.abs(r.roll) * 0.38 : 0;
-    vis.root.position.y += (r.y + rollLift - vis.root.position.y) * Math.min(1, dt * 22);
-    vis.root.position.z += (r.z - vis.root.position.z) * Math.min(1, dt * 18);
+    const lerpXZ = Math.min(1, dt * 20);
+    // При телепорте/респауне (скачок > 8 м) не тянем машину под склон, а ставим сразу
+    if (Math.hypot(r.x - vis.root.position.x, r.z - vis.root.position.z) > 8) {
+      vis.root.position.set(r.x, r.y, r.z);
+    } else {
+      vis.root.position.x += (r.x - vis.root.position.x) * lerpXZ;
+      vis.root.position.z += (r.z - vis.root.position.z) * lerpXZ;
+    }
+
+    // Вычисляем точную высоту дороги прямо под ТЕКУЩЕЙ визуальной позицией (x, z),
+    // чтобы интерполяция на скорости и на трамплинах НИКОГДА не утапливала колёса в дорогу!
+    const visSurfY = getSurfaceY(track, vis.root.position.x, vis.root.position.z);
+    const rollLift = r.grounded && !r.tumbling ? Math.abs(r.roll) * 0.42 + 0.04 : 0;
+
+    if (r.grounded && visSurfY !== null && !r.tumbling) {
+      vis.root.position.y = visSurfY + rollLift;
+    } else {
+      const targetY = r.y + rollLift;
+      vis.root.position.y += (targetY - vis.root.position.y) * Math.min(1, dt * 24);
+      if (visSurfY !== null && vis.root.position.y < visSurfY + 0.04) {
+        vis.root.position.y = visSurfY + 0.04;
+      }
+    }
 
     const trickSpin = r.doingTrick ? this.clock * 14 : 0;
     vis.bodyGroup.rotation.set(r.pitch, r.yaw, r.roll + trickSpin);
     vis.shadow.visible = r.grounded && !r.tumbling;
+    vis.shadow.rotation.x = -Math.PI / 2 + Math.atan(track.slope);
 
     // Развевающийся шарфик водителя на ветру
     vis.scarf.rotation.y = Math.sin(this.clock * 18 + r.z * 0.2) * 0.35;
