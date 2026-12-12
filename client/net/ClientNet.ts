@@ -9,6 +9,7 @@ import type {
   RoomStateMsg,
   ServerToClientMsg,
   UpgradeId,
+  VehicleBuild,
   VehicleTypeId,
 } from '../../shared/types.js';
 
@@ -28,8 +29,13 @@ export class ClientNet {
   private localEngine: DownhillEngine | null = null;
   private localBots: DownhillBotAI | null = null;
   private localTimer: number | null = null;
-  private lastSoloParams: { name: string; vehicle: VehicleTypeId; gameMode: GameMode; botCount: number } | null =
-    null;
+  private lastSoloParams: {
+    name: string;
+    build: VehicleBuild;
+    gameMode: GameMode;
+    botCount: number;
+    totalRounds: number;
+  } | null = null;
 
   // WebSocket-состояние
   private ws: WebSocket | null = null;
@@ -50,15 +56,21 @@ export class ClientNet {
     return this.myId;
   }
 
-  public startSolo(name: string, vehicle: VehicleTypeId, gameMode: GameMode, botCount: number): void {
+  public startSolo(
+    name: string,
+    build: VehicleBuild,
+    gameMode: GameMode,
+    botCount: number,
+    totalRounds = 5,
+  ): void {
     this.disconnect();
     this.mode = 'solo';
     this.myId = 'player1';
-    this.lastSoloParams = { name, vehicle, gameMode, botCount };
+    this.lastSoloParams = { name, build: { ...build }, gameMode, botCount, totalRounds };
 
     const seed = Date.now();
-    const setups = DownhillEngine.createSoloSetups(name, vehicle, gameMode, botCount, seed);
-    this.localEngine = new DownhillEngine(setups, gameMode, seed);
+    const setups = DownhillEngine.createSoloSetups(name, build.chassis, gameMode, botCount, seed, build);
+    this.localEngine = new DownhillEngine(setups, gameMode, seed, totalRounds);
     this.localBots = new DownhillBotAI(seed + 19);
 
     this.callbacks.onSnapshot(this.localEngine.getSnapshot());
@@ -141,8 +153,8 @@ export class ClientNet {
     }
   }
 
-  public selectVehicle(vehicle: VehicleTypeId): void {
-    if (this.mode === 'ws') this.sendRaw({ type: 'SELECT_VEHICLE', vehicle });
+  public selectVehicle(vehicle: VehicleTypeId, build?: VehicleBuild): void {
+    if (this.mode === 'ws') this.sendRaw({ type: 'SELECT_VEHICLE', vehicle, build });
   }
 
   public selectMode(gameMode: GameMode, botCount: number): void {
@@ -156,7 +168,7 @@ export class ClientNet {
   public restartGame(): void {
     if (this.mode === 'solo' && this.lastSoloParams) {
       const p = this.lastSoloParams;
-      this.startSolo(p.name, p.vehicle, p.gameMode, p.botCount);
+      this.startSolo(p.name, p.build, p.gameMode, p.botCount, p.totalRounds);
     } else if (this.mode === 'ws') {
       this.sendRaw({ type: 'RESTART_GAME' });
     }

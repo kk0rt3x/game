@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BiomeId, PartSlot, VehicleTypeId } from '../../shared/types.js';
+import type { BiomeId, BuildSlotId, ModuleId, PartSlot, VehicleBuild, VehicleTypeId } from '../../shared/types.js';
 
 // Процедурные текстуры и детализированные 3D-модели без внешних файлов
 
@@ -317,20 +317,163 @@ export function createCheckerTexture(): THREE.CanvasTexture {
 
 // --- Детализированные 3D-модели самоделок ---
 
-export function buildDetailedWheel(): THREE.Group {
+export function buildDetailedWheel(kind: VehicleBuild['wheels'] = 'wheels_std'): THREE.Group {
   const g = new THREE.Group();
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x1c1e26, roughness: 0.9 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, metalness: 0.75, roughness: 0.25 });
-  const hubMat = new THREE.MeshStandardMaterial({ color: 0xff6b35, roughness: 0.4 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0xe84828, roughness: 0.4 });
+  const springMat = new THREE.MeshStandardMaterial({ color: 0xffbe0b, metalness: 0.5, roughness: 0.35 });
 
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.42, 14), tireMat);
+  if (kind === 'wheels_ski') {
+    const ski = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 1.85), rimMat);
+    ski.position.y = -0.35;
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.45), hubMat);
+    tip.position.set(0, -0.24, 1.05);
+    tip.rotation.x = -0.5;
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.55, 6), tireMat);
+    strut.position.y = -0.05;
+    g.add(ski, tip, strut);
+    return g;
+  }
+
+  const radius = kind === 'wheels_monster' ? 0.82 : 0.56;
+  const width = kind === 'wheels_monster' ? 0.62 : 0.42;
+
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 14), tireMat);
   tire.rotation.z = Math.PI / 2;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.45, 10), rimMat);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.03, 10), rimMat);
   rim.rotation.z = Math.PI / 2;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.48, 8), hubMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, width + 0.06, 8), hubMat);
   hub.rotation.z = Math.PI / 2;
   g.add(tire, rim, hub);
+
+  if (kind === 'wheels_spring') {
+    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.52, 8), springMat);
+    coil.position.y = 0.42;
+    g.add(coil);
+  }
   return g;
+}
+
+export function buildBuildModuleMesh(slot: BuildSlotId, mod: ModuleId): THREE.Object3D | null {
+  if (mod === 'none') return null;
+
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe6a938, metalness: 0.6, roughness: 0.3 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x3b404d, metalness: 0.7, roughness: 0.35 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xe84828, roughness: 0.35 });
+  const cyanMat = new THREE.MeshStandardMaterial({ color: 0x2ec4e6, roughness: 0.3, metalness: 0.2 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
+
+  if (slot === 'front') {
+    if (mod === 'ram_plow') {
+      const g = new THREE.Group();
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 0.55), steelMat);
+      blade.position.set(0, 0.75, 2.0);
+      blade.rotation.x = 0.34;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.24, 0.4), darkMetal);
+      bar.position.set(0, 0.7, 1.72);
+      g.add(blade, bar);
+      return g;
+    }
+    if (mod === 'spike_bumper') {
+      const g = new THREE.Group();
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.35, 0.32), darkMetal);
+      bar.position.set(0, 0.75, 1.78);
+      g.add(bar);
+      for (const x of [-0.95, -0.48, 0, 0.48, 0.95]) {
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.75, 6), chromeMat);
+        sp.rotation.x = Math.PI / 2;
+        sp.position.set(x, 0.75, 2.22);
+        g.add(sp);
+      }
+      return g;
+    }
+  }
+
+  if (slot === 'rear') {
+    if (mod === 'turbo_jet') {
+      const g = new THREE.Group();
+      for (const x of [-0.42, 0.42]) {
+        const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.35, 10), accentMat);
+        jet.rotation.x = Math.PI / 2;
+        jet.position.set(x, 1.15, -1.95);
+        g.add(jet);
+      }
+      return g;
+    }
+    if (mod === 'double_boost') {
+      const g = new THREE.Group();
+      for (const x of [-0.48, 0.48]) {
+        const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.95, 6, 10), cyanMat);
+        tank.rotation.x = Math.PI / 2;
+        tank.position.set(x, 1.18, -1.78);
+        g.add(tank);
+      }
+      return g;
+    }
+  }
+
+  if (slot === 'top') {
+    if (mod === 'spoiler') {
+      const g = new THREE.Group();
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, 0.65), accentMat);
+      wing.position.set(0, 2.35, -1.35);
+      wing.rotation.x = 0.16;
+      for (const x of [-0.85, 0.85]) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.3), darkMetal);
+        strut.position.set(x, 1.85, -1.35);
+        g.add(strut);
+      }
+      g.add(wing);
+      return g;
+    }
+    if (mod === 'steel_cage') {
+      const cage = new THREE.Mesh(
+        new THREE.BoxGeometry(2.25, 1.5, 2.6),
+        new THREE.MeshBasicMaterial({ color: 0x90e0ef, wireframe: true }),
+      );
+      cage.position.set(0, 1.5, 0);
+      return cage;
+    }
+    if (mod === 'magnet_crate') {
+      const g = new THREE.Group();
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.14, 8, 14, Math.PI), accentMat);
+      arc.position.set(0, 2.5, -0.2);
+      const tipL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.26), chromeMat);
+      tipL.position.set(-0.45, 2.36, -0.2);
+      const tipR = tipL.clone();
+      tipR.position.x = 0.45;
+      g.add(arc, tipL, tipR);
+      return g;
+    }
+  }
+
+  if (slot === 'sideL' || slot === 'sideR') {
+    const dir = slot === 'sideL' ? 1 : -1;
+    if (mod === 'glider_wing') {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 1.35), cyanMat);
+      wing.position.set(dir * 2.05, 1.32, -0.1);
+      wing.rotation.z = dir * 0.1;
+      return wing;
+    }
+    if (mod === 'side_spikes') {
+      const g = new THREE.Group();
+      for (const z of [-0.8, 0, 0.8]) {
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.72, 6), chromeMat);
+        sp.rotation.z = -dir * (Math.PI / 2);
+        sp.position.set(dir * 1.48, 0.9, z);
+        g.add(sp);
+      }
+      return g;
+    }
+    if (mod === 'armor_plate') {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 2.6), darkMetal);
+      plate.position.set(dir * 1.24, 0.96, 0);
+      return plate;
+    }
+  }
+
+  return null;
 }
 
 export function buildDetailedChassis(

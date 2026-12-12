@@ -73,7 +73,7 @@ export class HudUI {
           <input type="range" id="hud-vol" min="0" max="100" value="65" title="Громкость" />
           <button type="button" class="hud-btn" id="hud-mute" title="Звук">${ICON_SOUND_ON}</button>
           <button type="button" class="hud-btn" id="hud-pause" title="Пауза">${ICON_PAUSE}</button>
-          <button type="button" class="hud-btn text" id="hud-exit">Выход</button>
+          <button type="button" class="hud-btn text" id="hud-exit">В гараж</button>
         </div>
       </div>
 

@@ -61,22 +61,30 @@ const net = new ClientNet({
 });
 
 const lobby = new LobbyUI(uiLayer, {
-  onSolo: (name, vehicle, mode, botCount) => {
+  onBuildChange: (build) => {
+    scene3d.setGaragePreview(build);
+  },
+  onTestDrive: (name, build) => {
     sound.unlock();
     enterMatch();
-    net.startSolo(name, vehicle, mode, botCount);
+    net.startSolo(name, build, 'ffa', 3, 1);
   },
-  onCreateRoom: (name, vehicle, mode, botCount) => {
+  onSolo: (name, build, mode, botCount) => {
     sound.unlock();
-    net.connectAndSend({ type: 'CREATE_ROOM', name, vehicle, mode, botCount });
+    enterMatch();
+    net.startSolo(name, build, mode, botCount, 5);
   },
-  onJoinRoom: (code, name, vehicle) => {
+  onCreateRoom: (name, build, mode, botCount) => {
+    sound.unlock();
+    net.connectAndSend({ type: 'CREATE_ROOM', name, vehicle: build.chassis, build, mode, botCount });
+  },
+  onJoinRoom: (code, name, build) => {
     sound.unlock();
     if (!net.tryReconnect(code)) {
-      net.connectAndSend({ type: 'JOIN_ROOM', code, name, vehicle });
+      net.connectAndSend({ type: 'JOIN_ROOM', code, name, vehicle: build.chassis, build });
     }
   },
-  onSelectVehicle: (vehicle) => net.selectVehicle(vehicle),
+  onSelectBuild: (build) => net.selectVehicle(build.chassis, build),
   onSelectMode: (mode, botCount) => net.selectMode(mode, botCount),
   onStartGame: () => {
     sound.unlock();
@@ -167,11 +175,29 @@ window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
 
+let draggingGarage = false;
+let lastPointerX = 0;
+
 canvasContainer.addEventListener('pointerdown', (e) => {
-  if (!inMatch) return;
   sound.unlock();
+  if (!inMatch) {
+    draggingGarage = true;
+    lastPointerX = e.clientX;
+    return;
+  }
   if (e.button === 0) queuedGadget = true;
   if (e.button === 2) queuedDash = true;
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!inMatch && draggingGarage) {
+    scene3d.rotateGarage(e.clientX - lastPointerX);
+    lastPointerX = e.clientX;
+  }
+});
+
+window.addEventListener('pointerup', () => {
+  draggingGarage = false;
 });
 
 canvasContainer.addEventListener('contextmenu', (e) => {

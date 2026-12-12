@@ -1,4 +1,31 @@
 export type VehicleTypeId = 'bathtub' | 'sofa' | 'cart' | 'coffin';
+export type BuildSlotId = 'front' | 'rear' | 'top' | 'sideL' | 'sideR' | 'wheels';
+export type ModuleId =
+  | 'none'
+  | 'ram_plow'
+  | 'spike_bumper'
+  | 'turbo_jet'
+  | 'double_boost'
+  | 'spoiler'
+  | 'steel_cage'
+  | 'magnet_crate'
+  | 'glider_wing'
+  | 'side_spikes'
+  | 'armor_plate'
+  | 'wheels_std'
+  | 'wheels_spring'
+  | 'wheels_ski'
+  | 'wheels_monster';
+
+export interface VehicleBuild {
+  chassis: VehicleTypeId;
+  front: 'none' | 'ram_plow' | 'spike_bumper';
+  rear: 'none' | 'turbo_jet' | 'double_boost';
+  top: 'none' | 'spoiler' | 'steel_cage' | 'magnet_crate';
+  sideL: 'none' | 'glider_wing' | 'side_spikes' | 'armor_plate';
+  sideR: 'none' | 'glider_wing' | 'side_spikes' | 'armor_plate';
+  wheels: 'wheels_std' | 'wheels_spring' | 'wheels_ski' | 'wheels_monster';
+}
 export type GadgetId = 'rocket' | 'mine' | 'shockwave' | 'harpoon' | 'nitro' | 'laser';
 export type UpgradeId =
   | 'ram_plow'
@@ -125,6 +152,7 @@ export interface RacerState {
   isBot: boolean;
   team: TeamId | null;
   vehicle: VehicleTypeId;
+  build: VehicleBuild;
   colorHex: string;
 
   // Позиция и физика
@@ -303,6 +331,7 @@ export interface LobbyPlayer {
   id: string;
   name: string;
   vehicle: VehicleTypeId;
+  build: VehicleBuild;
   team: TeamId;
   isHost: boolean;
   connected: boolean;
@@ -320,10 +349,10 @@ export interface RoomStateMsg {
 }
 
 export type ClientToServerMsg =
-  | { type: 'CREATE_ROOM'; name: string; vehicle: VehicleTypeId; mode: GameMode; botCount: number }
-  | { type: 'JOIN_ROOM'; code: string; name: string; vehicle: VehicleTypeId }
+  | { type: 'CREATE_ROOM'; name: string; vehicle: VehicleTypeId; build?: VehicleBuild; mode: GameMode; botCount: number }
+  | { type: 'JOIN_ROOM'; code: string; name: string; vehicle: VehicleTypeId; build?: VehicleBuild }
   | { type: 'RECONNECT_ROOM'; code: string; token: string }
-  | { type: 'SELECT_VEHICLE'; vehicle: VehicleTypeId }
+  | { type: 'SELECT_VEHICLE'; vehicle: VehicleTypeId; build?: VehicleBuild }
   | { type: 'SELECT_MODE'; mode: GameMode; botCount: number }
   | { type: 'START_GAME' }
   | { type: 'RESTART_GAME' }

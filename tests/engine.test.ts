@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { DownhillBotAI } from '../shared/bots.js';
+import { computeBuildStats, createEmptyBuild } from '../shared/buildStats.js';
 import { GAME_CONFIG } from '../shared/config.js';
 import { DownhillEngine } from '../shared/engine.js';
 import { ALL_TRACKS } from '../shared/tracks/index.js';
 
 describe('Scrap Downhill — /shared simulation', () => {
+  it('computes vehicle build budget, weight tradeoff, and stats', () => {
+    const bare = createEmptyBuild('cart');
+    const bareStats = computeBuildStats(bare);
+    expect(bareStats.cost).toBe(0);
+
+    const heavy = {
+      ...bare,
+      front: 'ram_plow' as const,
+      top: 'steel_cage' as const,
+      sideL: 'armor_plate' as const,
+      sideR: 'armor_plate' as const,
+    };
+    const heavyStats = computeBuildStats(heavy);
+    expect(heavyStats.cost).toBe(7);
+    expect(heavyStats.overBudget).toBe(false);
+    expect(heavyStats.ramPower).toBeGreaterThan(bareStats.ramPower);
+    expect(heavyStats.hpMult).toBeGreaterThan(bareStats.hpMult);
+    expect(heavyStats.accelMult).toBeLessThan(bareStats.accelMult);
+  });
   it('loads all 5 tracks with valid data', () => {
     expect(ALL_TRACKS.length).toBe(5);
     for (const t of ALL_TRACKS) {

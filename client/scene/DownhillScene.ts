@@ -4,14 +4,17 @@ import { getBaseSlopeY, getObstaclePos, getTrackCenterX, getTrackSlopeX } from '
 import { getTrackById } from '../../shared/tracks/index.js';
 import type {
   BiomeId,
+  BuildSlotId,
   GameEvent,
   GameSnapshot,
   PartSlot,
   RacerState,
   TrackDef,
   UpgradeId,
+  VehicleBuild,
 } from '../../shared/types.js';
 import {
+  buildBuildModuleMesh,
   buildCloud,
   buildDetailedChassis,
   buildDetailedWheel,
@@ -80,6 +83,9 @@ export class DownhillScene {
   private skyDome!: THREE.Mesh;
 
   private trackGroup = new THREE.Group();
+  private garageGroup = new THREE.Group();
+  private garageCarGroup = new THREE.Group();
+  private garageYaw = 0.65;
   private currentTrackId = '';
   private sweeperMeshes = new Map<string, THREE.Object3D>();
   private crateMeshes = new Map<string, THREE.Object3D>();
@@ -135,6 +141,7 @@ export class DownhillScene {
 
     this.setupLightsAndSky();
     this.scene.add(this.trackGroup);
+    this.setupGarageStage();
     this.buildTrack(getTrackById('track1'));
 
     window.addEventListener('resize', this.handleResize);
@@ -523,6 +530,55 @@ export class DownhillScene {
     }
   }
 
+  private setupGarageStage(): void {
+    // 3D-подиум конструктора на вершине склона
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.4, 4.9, 0.55, 24),
+      new THREE.MeshStandardMaterial({ color: 0x242731, metalness: 0.4, roughness: 0.5 }),
+    );
+    base.position.y = -0.28;
+    base.receiveShadow = true;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(4.1, 4.38, 32),
+      new THREE.MeshBasicMaterial({ color: 0xe84828, side: THREE.DoubleSide }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.02;
+
+    this.garageGroup.add(base, ring, this.garageCarGroup);
+    // Поднимаем подиум выше склона, чтобы машина стояла чисто на фоне неба и гор
+    this.garageGroup.position.set(0, 18, -45);
+    this.scene.add(this.garageGroup);
+  }
+
+  public setGaragePreview(build: VehicleBuild): void {
+    this.garageCarGroup.clear();
+    const vDef = VEHICLES[build.chassis];
+    buildDetailedChassis(build.chassis, this.garageCarGroup, '#e84828', vDef.accentHex);
+
+    const wy = build.wheels === 'wheels_monster' ? 0.8 : 0.55;
+    for (const [x, z] of [
+      [-1.2, 1.15],
+      [1.2, 1.15],
+      [-1.2, -1.15],
+      [1.2, -1.15],
+    ] as const) {
+      const w = buildDetailedWheel(build.wheels);
+      w.position.set(x, wy, z);
+      this.garageCarGroup.add(w);
+    }
+
+    const slots: BuildSlotId[] = ['front', 'rear', 'top', 'sideL', 'sideR'];
+    for (const sl of slots) {
+      const mesh = buildBuildModuleMesh(sl, build[sl]);
+      if (mesh) this.garageCarGroup.add(mesh);
+    }
+  }
+
+  public rotateGarage(deltaX: number): void {
+    this.garageYaw += deltaX * 0.01;
+  }
+
   private getOrCreateVehicle(racer: RacerState): VehicleVisual {
     const existing = this.vehicleVisuals.get(racer.id);
     if (existing) return existing;
@@ -534,10 +590,12 @@ export class DownhillScene {
     const vDef = VEHICLES[racer.vehicle];
     const { roof, scarf } = buildDetailedChassis(racer.vehicle, bodyGroup, racer.colorHex, vDef.accentHex);
 
-    // 4 детализированных колеса с дисками и шинами
+    // 4 колеса / лыжи / пружины / монстр-шины из сборки игрока!
+    const wheelKind = racer.build?.wheels ?? 'wheels_std';
+    const wy = wheelKind === 'wheels_monster' ? 0.78 : 0.55;
     const makeWheel = (x: number, z: number): THREE.Group => {
-      const w = buildDetailedWheel();
-      w.position.set(x, 0.55, z);
+      const w = buildDetailedWheel(wheelKind);
+      w.position.set(x, wy, z);
       bodyGroup.add(w);
       return w;
     };
@@ -549,6 +607,15 @@ export class DownhillScene {
       wheelRR: makeWheel(1.2, -1.15),
       roof,
     };
+
+    // Все модули, которые игрок сам поставил в конструкторе!
+    if (racer.build) {
+      const slots: BuildSlotId[] = ['front', 'rear', 'top', 'sideL', 'sideR'];
+      for (const sl of slots) {
+        const modMesh = buildBuildModuleMesh(sl, racer.build[sl]);
+        if (modMesh) bodyGroup.add(modMesh);
+      }
+    }
 
     // Мягкая контактная тень под тачкой
     const shadow = new THREE.Mesh(
@@ -695,17 +762,25 @@ export class DownhillScene {
     this.boostTex.offset.y -= dt * 2.2;
 
     if (!snap) {
-      const tr = getTrackById(this.currentTrackId || 'track1');
-      const demoZ = (this.clock * 28) % 800;
-      const demoCx = getTrackCenterX(tr, demoZ);
-      const demoY = getBaseSlopeY(tr, demoZ);
-      this.camera.position.set(demoCx + Math.sin(this.clock * 0.35) * 14, demoY + 14, demoZ - 20);
-      this.camera.lookAt(getTrackCenterX(tr, demoZ + 35), demoY - 2, demoZ + 35);
+      // Режим 3D-гаража: показываем подиум с собираемой тачкой правее левой панели!
+      this.garageGroup.visible = true;
+      this.garageYaw += dt * 0.35;
+      this.garageCarGroup.rotation.y = this.garageYaw;
+      const gp = this.garageGroup.position;
+      this.camera.fov = 44;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.set(gp.x - 3.2, gp.y + 3.4, gp.z + 9.2);
+      this.camera.lookAt(gp.x - 1.4, gp.y + 1.0, gp.z);
       this.skyDome.position.copy(this.camera.position);
+      this.sunLight.position.set(gp.x + 12, gp.y + 22, gp.z + 15);
+      this.sunLight.target.position.copy(gp);
+      this.sunLight.target.updateMatrixWorld();
       this.updateParticles(dt);
       this.renderer.render(this.scene, this.camera);
       return;
     }
+
+    this.garageGroup.visible = false;
 
     if (snap.trackId !== this.currentTrackId) {
       this.buildTrack(getTrackById(snap.trackId));

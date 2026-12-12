@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
 import { DownhillBotAI } from '../shared/bots.js';
+import { sanitizeBuild } from '../shared/buildStats.js';
 import { BOT_NAMES, GAME_CONFIG } from '../shared/config.js';
 import { DownhillEngine, type RacerSetup } from '../shared/engine.js';
 import type {
@@ -10,6 +11,7 @@ import type {
   ServerToClientMsg,
   TeamId,
   UpgradeId,
+  VehicleBuild,
   VehicleTypeId,
 } from '../shared/types.js';
 
@@ -33,6 +35,7 @@ interface PlayerSlot {
   token: string;
   name: string;
   vehicle: VehicleTypeId;
+  build: VehicleBuild;
   team: TeamId;
   isHost: boolean;
   connected: boolean;
@@ -77,6 +80,7 @@ function broadcastRoom(room: Room): void {
     id: p.id,
     name: p.name,
     vehicle: p.vehicle,
+    build: p.build,
     team: p.team,
     isHost: p.isHost,
     connected: p.connected,
@@ -120,6 +124,7 @@ function startRoom(room: Room): void {
       id: p.id,
       name: p.name,
       vehicle: p.vehicle,
+      build: p.build,
       isBot: false,
       team: room.mode === 'teams2v2' ? p.team : null,
     });
@@ -215,11 +220,13 @@ wss.on('connection', (ws) => {
         timer: null,
       };
       const id = `p${clientSeq++}`;
+      const build = sanitizeBuild(msg.build, vehicle);
       room.players.set(id, {
         id,
         token: makeToken(),
         name: sanitizeName(msg.name),
-        vehicle,
+        vehicle: build.chassis,
+        build,
         team: 0,
         isHost: true,
         connected: true,
@@ -249,12 +256,14 @@ wss.on('connection', (ws) => {
       }
       const id = `p${clientSeq++}`;
       const vehicle = VALID_VEHICLES.has(msg.vehicle) ? msg.vehicle : 'bathtub';
+      const build = sanitizeBuild(msg.build, vehicle);
       const team: TeamId = (room.players.size % 2) as TeamId;
       room.players.set(id, {
         id,
         token: makeToken(),
         name: sanitizeName(msg.name),
-        vehicle,
+        vehicle: build.chassis,
+        build,
         team,
         isHost: false,
         connected: true,
@@ -293,7 +302,9 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'SELECT_VEHICLE' && !boundRoom.started) {
       if (VALID_VEHICLES.has(msg.vehicle)) {
-        player.vehicle = msg.vehicle;
+        const build = sanitizeBuild(msg.build, msg.vehicle);
+        player.vehicle = build.chassis;
+        player.build = build;
         broadcastRoom(boundRoom);
       }
       return;

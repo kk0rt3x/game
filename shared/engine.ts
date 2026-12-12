@@ -1,4 +1,9 @@
-import { BOT_NAMES, GAME_CONFIG, GADGETS, UPGRADES, VEHICLES } from './config.js';
+import {
+  computeBuildStats,
+  createDefaultBuild,
+  SLOT_OPTIONS,
+} from './buildStats.js';
+import { BOT_NAMES, GAME_CONFIG, GADGETS, UPGRADES } from './config.js';
 import { SeededRng } from './rng.js';
 import {
   findRampAt,
@@ -32,6 +37,7 @@ import type {
   TeamId,
   TrackDef,
   UpgradeId,
+  VehicleBuild,
   VehicleTypeId,
 } from './types.js';
 
@@ -71,6 +77,7 @@ export interface RacerSetup {
   id: string;
   name: string;
   vehicle: VehicleTypeId;
+  build?: VehicleBuild;
   isBot: boolean;
   team?: TeamId | null;
 }
@@ -108,13 +115,20 @@ export class DownhillEngine {
   private feed: KillFeedEntry[] = [];
   private nextId = 1;
 
-  constructor(setups: RacerSetup[], mode: GameMode = 'ffa', seed = Date.now()) {
+  constructor(
+    setups: RacerSetup[],
+    mode: GameMode = 'ffa',
+    seed = Date.now(),
+    totalRounds: number = GAME_CONFIG.TOTAL_ROUNDS,
+  ) {
     this.rng = new SeededRng(seed);
     this.mode = mode;
+    this.totalRounds = Math.max(1, Math.min(5, totalRounds));
     this.track = getTrackByIndex(0);
 
     setups.forEach((s, idx) => {
-      const v = VEHICLES[s.vehicle];
+      const build = s.build ?? (s.isBot ? this.rollBotBuild(s.vehicle) : createDefaultBuild(s.vehicle));
+      const stats = computeBuildStats(build);
       const team: TeamId | null =
         mode === 'teams2v2' ? (s.team ?? ((idx % 2) as TeamId)) : null;
       const colorHex =
@@ -125,7 +139,8 @@ export class DownhillEngine {
         name: s.name,
         isBot: s.isBot,
         team,
-        vehicle: s.vehicle,
+        vehicle: build.chassis,
+        build,
         colorHex,
         x: 0,
         y: 0,
@@ -139,8 +154,8 @@ export class DownhillEngine {
         grounded: true,
         airTime: 0,
         doingTrick: false,
-        hp: Math.round(GAME_CONFIG.MAX_HP * v.hpMult),
-        maxHp: Math.round(GAME_CONFIG.MAX_HP * v.hpMult),
+        hp: Math.round(GAME_CONFIG.MAX_HP * stats.hpMult),
+        maxHp: Math.round(GAME_CONFIG.MAX_HP * stats.hpMult),
         brokenParts: [],
         respawnTimer: 0,
         invulnTimer: 0,
@@ -166,12 +181,32 @@ export class DownhillEngine {
     this.setupRound(0);
   }
 
+  private rollBotBuild(chassis: VehicleTypeId): VehicleBuild {
+    const b = createDefaultBuild(chassis);
+    b.front = this.rng.pick(SLOT_OPTIONS.front) as VehicleBuild['front'];
+    b.rear = this.rng.pick(SLOT_OPTIONS.rear) as VehicleBuild['rear'];
+    b.top = this.rng.pick(SLOT_OPTIONS.top) as VehicleBuild['top'];
+    const side = this.rng.pick(SLOT_OPTIONS.sideL) as VehicleBuild['sideL'];
+    b.sideL = side;
+    b.sideR = side;
+    b.wheels = this.rng.pick(SLOT_OPTIONS.wheels) as VehicleBuild['wheels'];
+    if (computeBuildStats(b).overBudget) {
+      b.sideL = 'none';
+      b.sideR = 'none';
+    }
+    if (computeBuildStats(b).overBudget) {
+      b.front = 'none';
+    }
+    return b;
+  }
+
   public static createSoloSetups(
     playerName: string,
     vehicle: VehicleTypeId,
     mode: GameMode,
     botCount: number,
     seed = Date.now(),
+    playerBuild?: VehicleBuild,
   ): RacerSetup[] {
     const rng = new SeededRng(seed);
     const totalBots =
@@ -181,7 +216,8 @@ export class DownhillEngine {
       {
         id: 'player1',
         name: playerName.trim() || 'Игрок',
-        vehicle,
+        vehicle: playerBuild?.chassis ?? vehicle,
+        build: playerBuild,
         isBot: false,
         team: mode === 'teams2v2' ? 0 : null,
       },
@@ -234,7 +270,7 @@ export class DownhillEngine {
       const spacingX = 4.6;
       const startX = (col - (cols - 1) / 2) * spacingX;
       const startZ = 8 - row * 5.2;
-      const vDef = VEHICLES[r.vehicle];
+      const bStats = computeBuildStats(r.build);
       const hpMult = r.upgrades.includes('steel_cage') ? 1.45 : 1.0;
 
       r.x = startX;
@@ -249,7 +285,7 @@ export class DownhillEngine {
       r.grounded = true;
       r.airTime = 0;
       r.doingTrick = false;
-      r.maxHp = Math.round(GAME_CONFIG.MAX_HP * vDef.hpMult * hpMult);
+      r.maxHp = Math.round(GAME_CONFIG.MAX_HP * bStats.hpMult * hpMult);
       r.hp = r.maxHp;
       r.brokenParts = [];
       r.respawnTimer = 0;
@@ -498,8 +534,10 @@ export class DownhillEngine {
     r.dashCooldown = Math.max(0, r.dashCooldown - dt);
     r.dashTimer = Math.max(0, r.dashTimer - dt);
 
-    // Двойной бак нитро: авто-ускорение каждые 9 с
-    if (r.upgrades.includes('double_boost')) {
+    const bStats = computeBuildStats(r.build);
+
+    // Двойной бак нитро (из сборки или драфта): авто-ускорение каждые 9 с
+    if (bStats.hasAutoBoost || r.upgrades.includes('double_boost')) {
       r.autoBoostTimer += dt;
       if (r.autoBoostTimer >= 9.0) {
         r.autoBoostTimer = 0;
@@ -516,13 +554,12 @@ export class DownhillEngine {
       drift: false,
     };
 
-    const vDef = VEHICLES[r.vehicle];
     const hasTurbo = r.upgrades.includes('turbo_jet');
-    const hasGlider = r.upgrades.includes('glider_wings');
-    const hasSprings = r.upgrades.includes('spring_wheels');
-    const hasDoubleBoost = r.upgrades.includes('double_boost');
+    const hasGlider = bStats.wingCount > 0 || r.upgrades.includes('glider_wings');
+    const wingLift = bStats.wingCount >= 2 ? 0.42 : hasGlider ? 0.58 : 1.0;
+    const hasSprings = bStats.hasJump || r.upgrades.includes('spring_wheels');
+    const hasDoubleBoost = bStats.hasAutoBoost || r.upgrades.includes('double_boost');
 
-    // Потеря колёс слегка ухудшает управляемость (тачка разваливается, но едет!)
     const missingWheels = r.brokenParts.filter((p) => p !== 'roof').length;
     const handlingPenalty = Math.max(0.62, 1 - missingWheels * 0.09);
 
@@ -531,12 +568,12 @@ export class DownhillEngine {
         ? GAME_CONFIG.NITRO_SPEED
         : r.boostTimer > 0
           ? GAME_CONFIG.BOOST_PAD_SPEED
-          : GAME_CONFIG.BASE_MAX_SPEED * vDef.speedMult * (hasTurbo ? 1.14 : 1.0)) *
+          : GAME_CONFIG.BASE_MAX_SPEED * bStats.speedMult * (hasTurbo ? 1.12 : 1.0)) *
       (this.mutator === 'turbo_madness' ? 1.18 : 1.0) *
-      (r.grounded ? 1.0 : hasGlider ? 1.22 : 1.04);
+      (r.grounded ? 1.0 : hasGlider ? 1.24 : 1.04);
 
     const accel =
-      GAME_CONFIG.BASE_ACCEL * vDef.accelMult * (hasTurbo ? 1.25 : 1.0) * (r.stunTimer > 0 ? 0.3 : 1);
+      GAME_CONFIG.BASE_ACCEL * bStats.accelMult * (hasTurbo ? 1.2 : 1.0) * (r.stunTimer > 0 ? 0.3 : 1);
 
     // Гравитация склона сама тянет вниз + газ игрока
     if (r.grounded) {
@@ -561,9 +598,9 @@ export class DownhillEngine {
     const onIce = r.grounded && (this.mutator === 'ice_age' || isOnIce(this.track, r.z));
     const steerPower =
       GAME_CONFIG.STEER_SPEED *
-      vDef.steerMult *
+      bStats.steerMult *
       handlingPenalty *
-      (r.grounded ? (onIce ? 0.55 : input.drift ? 1.25 : 1.0) : GAME_CONFIG.AIR_STEER_MULT);
+      (r.grounded ? (onIce ? (bStats.iceBonus ? 0.92 : 0.55) : input.drift ? 1.25 : 1.0) : GAME_CONFIG.AIR_STEER_MULT);
 
     const targetVx = input.steer * steerPower;
     const grip = !r.grounded
@@ -639,7 +676,7 @@ export class DownhillEngine {
 
     // Вертикальная физика и трамплины
     const gravBase = this.mutator === 'low_grav' ? GAME_CONFIG.GRAVITY * 0.56 : GAME_CONFIG.GRAVITY;
-    const gravity = hasGlider && r.vy < 0 ? gravBase * 0.52 : gravBase;
+    const gravity = r.vy < 0 ? gravBase * wingLift : gravBase;
     r.vy -= gravity * dt;
     r.y += r.vy * dt;
 
@@ -736,13 +773,15 @@ export class DownhillEngine {
           const relVz = a.vz - b.vz;
           const relSpeed = Math.hypot(relVx, relVz);
 
+          const sA = computeBuildStats(a.build);
+          const sB = computeBuildStats(b.build);
           const wA =
-            VEHICLES[a.vehicle].weight *
-            (a.upgrades.includes('ram_plow') ? 1.65 : 1) *
+            sA.ramPower *
+            (a.upgrades.includes('ram_plow') ? 1.55 : 1) *
             (a.nitroTimer > 0 || a.dashTimer > 0 ? 2.1 : 1);
           const wB =
-            VEHICLES[b.vehicle].weight *
-            (b.upgrades.includes('ram_plow') ? 1.65 : 1) *
+            sB.ramPower *
+            (b.upgrades.includes('ram_plow') ? 1.55 : 1) *
             (b.nitroTimer > 0 || b.dashTimer > 0 ? 2.1 : 1);
           const totalW = wA + wB;
 
@@ -753,8 +792,8 @@ export class DownhillEngine {
           if (relSpeed > GAME_CONFIG.RAM_MIN_REL_SPEED || a.nitroTimer > 0 || b.nitroTimer > 0) {
             this.emitEvent('ram', (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
 
-            const dmgToB = (a.upgrades.includes('spike_bumpers') ? 26 : 14) * (wA / wB);
-            const dmgToA = (b.upgrades.includes('spike_bumpers') ? 26 : 14) * (wB / wA);
+            const dmgToB = (14 + sA.spikeBonusDmg + (a.upgrades.includes('spike_bumpers') ? 14 : 0)) * (wA / wB);
+            const dmgToA = (14 + sB.spikeBonusDmg + (b.upgrades.includes('spike_bumpers') ? 14 : 0)) * (wB / wA);
 
             if (b.invulnTimer <= 0 && b.nitroTimer <= 0) {
               this.damageRacer(b, dmgToB, a, 'протаранил');
@@ -809,7 +848,11 @@ export class DownhillEngine {
         if (Math.abs(r.z - w.z) < 2.4 && Math.abs(r.x - wx) <= w.width * 0.5 + GAME_CONFIG.VEHICLE_RADIUS) {
           this.brokenWalls.add(w.id);
           this.emitEvent('wall_break', wx, wy + 1.5, w.z, r.id, undefined, 'СТЕНА ПРОБИТА!');
-          const powerRam = r.nitroTimer > 0 || r.dashTimer > 0 || r.upgrades.includes('ram_plow');
+          const powerRam =
+            r.nitroTimer > 0 ||
+            r.dashTimer > 0 ||
+            r.build.front === 'ram_plow' ||
+            r.upgrades.includes('ram_plow');
           if (!powerRam) {
             r.vz *= 0.72;
           }
@@ -822,9 +865,10 @@ export class DownhillEngine {
   private resolveCratePickups(): void {
     for (const r of this.racers) {
       if (r.respawnTimer > 0 || r.finished || r.gadget !== null) continue;
-      const pickupRad = r.upgrades.includes('magnet_crate')
-        ? GAME_CONFIG.CRATE_PICKUP_RADIUS * 2.5
-        : GAME_CONFIG.CRATE_PICKUP_RADIUS;
+      const pickupRad =
+        r.build.top === 'magnet_crate' || r.upgrades.includes('magnet_crate')
+          ? GAME_CONFIG.CRATE_PICKUP_RADIUS * 2.5
+          : GAME_CONFIG.CRATE_PICKUP_RADIUS;
 
       for (const c of this.crates) {
         if (c.respawnTimer > 0) continue;
@@ -1247,6 +1291,7 @@ export class DownhillEngine {
       raceTime: this.raceTime,
       racers: this.racers.map((r) => ({
         ...r,
+        build: { ...r.build },
         brokenParts: [...r.brokenParts],
         upgrades: [...r.upgrades],
       })),
