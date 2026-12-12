@@ -29,9 +29,10 @@ export function findShortcutAt(track: TrackDef, worldX: number, z: number): Trac
   if (!track.shortcuts) return null;
   const cx = getTrackCenterX(track, z);
   for (const sc of track.shortcuts) {
-    if (z >= sc.zStart && z <= sc.zEnd) {
+    if (z >= sc.zStart - 2 && z <= sc.zEnd + 2) {
       const scCenter = cx + sc.xOffset;
-      if (Math.abs(worldX - scCenter) <= sc.width * 0.5 + 0.4) {
+      // Перекрытие +1.4 м со стороны дороги, чтобы не было щели на стыке!
+      if (Math.abs(worldX - scCenter) <= sc.width * 0.5 + 1.4) {
         return sc;
       }
     }

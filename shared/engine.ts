@@ -7,7 +7,6 @@ import { BOT_NAMES, GAME_CONFIG, GADGETS, UPGRADES } from './config.js';
 import { SeededRng } from './rng.js';
 import {
   findRampAt,
-  findShortcutAt,
   getBaseSlopeY,
   getObstaclePos,
   getSurfaceY,
@@ -654,23 +653,32 @@ export class DownhillEngine {
     r.x += r.vx * dt;
     r.z += r.vz * dt;
 
-    // Бортики на трассах с ограждением (с учётом поворотов и боковых шорткатов!)
-    if (this.track.hasGuardrails && !findShortcutAt(this.track, r.x, r.z)) {
+    // Бортики на трассах с ограждением (с учётом поворотов и боковых шорткатов — без провалов!)
+    if (this.track.hasGuardrails) {
       const cx = getTrackCenterX(this.track, r.z);
       const localX = r.x - cx;
-      const limit = this.track.halfWidth - GAME_CONFIG.VEHICLE_RADIUS;
-      // Проверяем, не едет ли игрок в открытый шорткат сбоку
-      const scNearby = this.track.shortcuts?.some(
-        (sc) => r.z >= sc.zStart - 8 && r.z <= sc.zEnd + 8 && Math.sign(sc.xOffset) === Math.sign(localX),
-      );
-      if (!scNearby) {
-        if (localX < -limit) {
-          r.x = cx - limit;
-          r.vx = Math.abs(r.vx) * 0.45;
-        } else if (localX > limit) {
-          r.x = cx + limit;
-          r.vx = -Math.abs(r.vx) * 0.45;
+      const baseLimit = this.track.halfWidth - GAME_CONFIG.VEHICLE_RADIUS;
+      let minLocalX = -baseLimit;
+      let maxLocalX = baseLimit;
+
+      if (this.track.shortcuts) {
+        for (const sc of this.track.shortcuts) {
+          if (r.z >= sc.zStart - 6 && r.z <= sc.zEnd + 6) {
+            if (sc.xOffset > 0) {
+              maxLocalX = Math.max(maxLocalX, sc.xOffset + sc.width * 0.5 - GAME_CONFIG.VEHICLE_RADIUS);
+            } else {
+              minLocalX = Math.min(minLocalX, sc.xOffset - sc.width * 0.5 + GAME_CONFIG.VEHICLE_RADIUS);
+            }
+          }
         }
+      }
+
+      if (localX < minLocalX) {
+        r.x = cx + minLocalX;
+        r.vx = Math.abs(r.vx) * 0.45;
+      } else if (localX > maxLocalX) {
+        r.x = cx + maxLocalX;
+        r.vx = -Math.abs(r.vx) * 0.45;
       }
     }
 
@@ -682,10 +690,16 @@ export class DownhillEngine {
 
     const surfY = getSurfaceY(this.track, r.x, r.z);
     const rampHit = findRampAt(this.track, r.x, r.z);
+    const effectiveSurfY =
+      surfY !== null
+        ? surfY
+        : this.track.hasGuardrails && this.track.gaps.length === 0
+          ? getBaseSlopeY(this.track, r.z)
+          : null;
 
     const wasGrounded = r.grounded;
-    if (surfY !== null && r.y <= surfY + 0.15 && r.vy <= 6) {
-      r.y = surfY;
+    if (effectiveSurfY !== null && r.y <= effectiveSurfY + 0.18 && r.vy <= 6) {
+      r.y = effectiveSurfY;
       r.grounded = true;
       r.vy = -r.vz * this.track.slope;
 
@@ -704,7 +718,7 @@ export class DownhillEngine {
         r.vy = rampHit.ramp.launchVy * launchMult;
         r.grounded = false;
       }
-    } else if (surfY === null || r.y > surfY + 0.25) {
+    } else if (effectiveSurfY === null || r.y > effectiveSurfY + 0.25) {
       r.grounded = false;
       r.airTime += dt;
     }

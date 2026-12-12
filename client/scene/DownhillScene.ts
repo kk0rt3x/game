@@ -42,6 +42,7 @@ interface VehicleVisual {
   upgrades: Partial<Record<UpgradeId, THREE.Object3D>>;
   nitroFlame: THREE.Mesh;
   sideGlow: THREE.Group;
+  shield: THREE.Mesh;
   labelEl: HTMLDivElement;
 }
 
@@ -159,22 +160,23 @@ export class DownhillScene {
   };
 
   private setupLightsAndSky(): void {
-    // Яркий, чистый, насыщенный свет + настоящие чёткие мягкие тени 2048x2048!
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x7bc8ff, 1.05);
+    // Максимально выразительный свет и 4K мягкие тени (PCFSoftShadowMap 4096x4096)
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x6cb8ff, 0.78);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff6e0, 1.65);
-    this.sunLight.position.set(38, 68, 22);
+    this.sunLight = new THREE.DirectionalLight(0xfff5db, 2.0);
+    this.sunLight.position.set(36, 62, 20);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.left = -48;
-    this.sunLight.shadow.camera.right = 48;
-    this.sunLight.shadow.camera.top = 56;
-    this.sunLight.shadow.camera.bottom = -34;
-    this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 220;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.04;
+    this.sunLight.shadow.mapSize.set(4096, 4096);
+    this.sunLight.shadow.radius = 2.5;
+    this.sunLight.shadow.camera.left = -36;
+    this.sunLight.shadow.camera.right = 36;
+    this.sunLight.shadow.camera.top = 48;
+    this.sunLight.shadow.camera.bottom = -22;
+    this.sunLight.shadow.camera.near = 12;
+    this.sunLight.shadow.camera.far = 175;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.035;
     this.scene.add(this.sunLight);
 
     const rim = new THREE.DirectionalLight(0x6ecbff, 0.45);
@@ -278,6 +280,8 @@ export class DownhillScene {
         const g = new THREE.Group();
         const block = new THREE.Mesh(new THREE.BoxGeometry(w.width, 3.6, 1.3), wallMat);
         block.position.y = 1.8;
+        block.castShadow = true;
+        block.receiveShadow = true;
         g.add(block);
         g.position.set(getTrackCenterX(track, w.z) + w.x, getBaseSlopeY(track, w.z), w.z);
         this.trackGroup.add(g);
@@ -288,13 +292,13 @@ export class DownhillScene {
     // Мосты через пропасти
     for (const g of track.gaps) {
       if (g.bridgeX !== undefined && g.bridgeWidth !== undefined) {
-        this.addCurvedRibbon(track, g.zStart - 1, g.zEnd + 1, g.bridgeWidth, g.bridgeX, -0.05, bridgeMat, false, 16);
+        this.addCurvedRibbon(track, g.zStart - 1, g.zEnd + 1, g.bridgeWidth, g.bridgeX, -0.05, bridgeMat, true, 16);
       }
     }
 
     // Ледяные зоны
     for (const iz of track.iceZones) {
-      this.addCurvedRibbon(track, iz.zStart, iz.zEnd, width - 0.8, 0, 0.08, iceMat, false, 20);
+      this.addCurvedRibbon(track, iz.zStart, iz.zEnd, width - 0.8, 0, 0.08, iceMat, true, 20);
     }
 
     // Трамплины с контрастными стрелками-шевронами
@@ -304,6 +308,8 @@ export class DownhillScene {
       const cx = getTrackCenterX(track, midZ);
       const baseMidY = getBaseSlopeY(track, midZ);
       const wedge = new THREE.Mesh(new THREE.BoxGeometry(r.width, 0.75, r.length), rampMat);
+      wedge.castShadow = true;
+      wedge.receiveShadow = true;
       const rampPitch = Math.atan2(r.height, r.length);
       wedge.position.set(cx + r.x, baseMidY + r.height * 0.45, midZ);
       wedge.rotation.set(slopeAngle - rampPitch, Math.atan(getTrackSlopeX(track, midZ)), 0);
@@ -328,14 +334,20 @@ export class DownhillScene {
       if (obs.kind === 'barrel') {
         const mesh = new THREE.Mesh(new THREE.CylinderGeometry(obs.radius * 0.72, obs.radius * 0.72, 2.7, 12), barrelMat);
         mesh.position.set(cx + obs.x, y + 1.35, obs.z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         this.trackGroup.add(mesh);
       } else if (obs.kind === 'boulder') {
         const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(obs.radius, 1), boulderMat);
         mesh.position.set(cx + obs.x, y + obs.radius * 0.72, obs.z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         this.trackGroup.add(mesh);
       } else if (obs.kind === 'pillar') {
         const mesh = new THREE.Mesh(new THREE.CylinderGeometry(obs.radius * 0.7, obs.radius * 0.8, 6.5, 8), pillarMat);
         mesh.position.set(cx + obs.x, y + 3.25, obs.z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         this.trackGroup.add(mesh);
       } else if (obs.kind === 'sweeper') {
         const g = new THREE.Group();
@@ -344,6 +356,7 @@ export class DownhillScene {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 13, 8), pillarMat);
         pole.position.y = 8;
         g.add(head, pole);
+        enableShadows(g, true, true);
         g.position.set(cx + obs.x, y, obs.z);
         this.trackGroup.add(g);
         this.sweeperMeshes.set(obs.id, g);
@@ -360,6 +373,7 @@ export class DownhillScene {
     for (const c of track.crates) {
       const mesh = new THREE.Mesh(crateGeo, crateMat);
       mesh.position.set(getTrackCenterX(track, c.z) + c.x, getBaseSlopeY(track, c.z) + 1.35, c.z);
+      mesh.castShadow = true;
       this.trackGroup.add(mesh);
       this.crateMeshes.set(c.id, mesh);
     }
@@ -372,6 +386,7 @@ export class DownhillScene {
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 14.5, 8), gateMat);
       post.position.set(finCx + side * (track.halfWidth + 1.2), finY + 7.2, track.length);
+      post.castShadow = true;
       this.trackGroup.add(post);
 
       // Наклонный финишный флаг с шашечкой
@@ -381,12 +396,14 @@ export class DownhillScene {
       const cloth = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.8, 0.1), bannerMat);
       cloth.position.set(side * 2.2, 7.4, 0);
       flagGroup.add(pole, cloth);
+      enableShadows(flagGroup, true, false);
       flagGroup.position.set(finCx + side * (track.halfWidth + 2.4), finY + 4.5, track.length - 1);
       flagGroup.rotation.z = -side * 0.35;
       this.trackGroup.add(flagGroup);
     }
     const topBar = new THREE.Mesh(new THREE.BoxGeometry(width + 4.2, 3.6, 1.2), bannerMat);
     topBar.position.set(finCx, finY + 13.4, track.length);
+    topBar.castShadow = true;
     this.trackGroup.add(topBar);
 
     this.buildScenery(track, pal);
@@ -403,7 +420,8 @@ export class DownhillScene {
     receiveShadow: boolean,
     tileLen: number,
   ): void {
-    const step = 10;
+    // Мелкий шаг 4 м — идеально точное повторение кривой без проваливания колёс в поворотах!
+    const step = 4;
     const steps = Math.max(2, Math.ceil((z1 - z0) / step));
     const positions: number[] = [];
     const uvs: number[] = [];
@@ -444,7 +462,7 @@ export class DownhillScene {
     depth: number,
     mat: THREE.Material,
   ): void {
-    const step = 12;
+    const step = 4;
     const steps = Math.max(2, Math.ceil((z1 - z0) / step));
     for (const side of [-1, 1]) {
       const positions: number[] = [];
@@ -683,6 +701,20 @@ export class DownhillScene {
     sideGlow.visible = false;
     bodyGroup.add(sideGlow);
 
+    // Плавный полупрозрачный энергощит при возрождении (вместо раздражающего мигания!)
+    const shield = new THREE.Mesh(
+      new THREE.SphereGeometry(2.35, 18, 14),
+      new THREE.MeshBasicMaterial({
+        color: 0x4de8ff,
+        transparent: true,
+        opacity: 0.25,
+        depthWrite: false,
+      }),
+    );
+    shield.position.y = 1.15;
+    shield.visible = false;
+    bodyGroup.add(shield);
+
     const upgrades = this.buildUpgradeAttachments(bodyGroup);
     this.scene.add(root);
 
@@ -691,7 +723,18 @@ export class DownhillScene {
     labelEl.style.borderColor = racer.colorHex;
     this.overlayEl.appendChild(labelEl);
 
-    const vis: VehicleVisual = { root, bodyGroup, shadow, scarf, parts, upgrades, nitroFlame, sideGlow, labelEl };
+    const vis: VehicleVisual = {
+      root,
+      bodyGroup,
+      shadow,
+      scarf,
+      parts,
+      upgrades,
+      nitroFlame,
+      sideGlow,
+      shield,
+      labelEl,
+    };
     this.vehicleVisuals.set(racer.id, vis);
     return vis;
   }
@@ -916,8 +959,12 @@ export class DownhillScene {
       this.camera.rotateZ(this.camRoll);
       this.skyDome.position.copy(this.camera.position);
 
-      this.sunLight.position.set(focusRacer.x + 32, focusRacer.y + 56, focusRacer.z + 24);
-      this.sunLight.target.position.set(focusRacer.x, focusRacer.y, focusRacer.z + 12);
+      // Снаппинг позиции солнца по сетке 2 м убирает мерцание 4K-теней при езде
+      const sx = Math.round(focusRacer.x * 0.5) * 2;
+      const sy = Math.round(focusRacer.y * 0.5) * 2;
+      const sz = Math.round((focusRacer.z + 12) * 0.5) * 2;
+      this.sunLight.position.set(sx + 34, sy + 56, sz + 14);
+      this.sunLight.target.position.set(sx, sy, sz);
       this.sunLight.target.updateMatrixWorld();
     }
 
@@ -930,7 +977,9 @@ export class DownhillScene {
     vis.root.visible = r.respawnTimer <= 0 || r.tumbling;
 
     vis.root.position.x += (r.x - vis.root.position.x) * Math.min(1, dt * 18);
-    vis.root.position.y += (r.y - vis.root.position.y) * Math.min(1, dt * 18);
+    // Лёгкая поправка высоты при крене, чтобы шины не врезались в асфальт в поворотах
+    const rollLift = r.grounded && !r.tumbling ? Math.abs(r.roll) * 0.38 : 0;
+    vis.root.position.y += (r.y + rollLift - vis.root.position.y) * Math.min(1, dt * 22);
     vis.root.position.z += (r.z - vis.root.position.z) * Math.min(1, dt * 18);
 
     const trickSpin = r.doingTrick ? this.clock * 14 : 0;
@@ -982,7 +1031,13 @@ export class DownhillScene {
       vis.sideGlow.scale.set(1, 1, 0.85 + Math.random() * 0.45);
     }
 
-    vis.bodyGroup.visible = r.invulnTimer > 0 ? Math.floor(this.clock * 16) % 2 === 0 : true;
+    // Никакого мигания — плавный энергощит при неуязвимости после возрождения!
+    vis.bodyGroup.visible = true;
+    vis.shield.visible = r.invulnTimer > 0 && r.respawnTimer <= 0;
+    if (vis.shield.visible) {
+      const mat = vis.shield.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.min(0.32, (r.invulnTimer / 2.0) * 0.32);
+    }
 
     if (isMe || r.respawnTimer > 0) {
       vis.labelEl.classList.add('hidden');
