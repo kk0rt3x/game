@@ -852,6 +852,57 @@ select:focus {
   letter-spacing: 0.6px;
 }
 
+.minimap-canvas {
+  position: fixed;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(16, 18, 24, 0.62);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.rear-radar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 104px;
+  height: 36px;
+  pointer-events: none;
+}
+
+.rear-marker {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 3px;
+  background: rgba(16, 18, 24, 0.88);
+  border-bottom: 3px solid var(--amber);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rear-marker b {
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.rear-marker.close {
+  background: rgba(215, 38, 56, 0.92);
+  border-bottom-color: #fff;
+}
+
+.rear-marker.close b {
+  color: #fff;
+}
+
 .hud-bottom {
   display: flex;
   justify-content: space-between;

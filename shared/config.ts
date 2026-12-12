@@ -8,18 +8,18 @@ export const GAME_CONFIG = {
   // Турнир
   TOTAL_ROUNDS: 5,
   COUNTDOWN_SEC: 3.0,
-  ROUND_TIME_LIMIT_SEC: 75, // лимит раунда после старта
-  FINISH_GRACE_SEC: 12, // сколько секунд даётся остальным после 1-го финишера
+  ROUND_TIME_LIMIT_SEC: 115, // лимит раунда после старта
+  FINISH_GRACE_SEC: 14, // сколько секунд даётся остальным после 1-го финишера
   DRAFT_TIME_SEC: 14, // время выбора апгрейда между раундами
   ROUND_END_PAUSE_SEC: 3.5,
 
   // Физика спуска
   GRAVITY: 32,
-  BASE_MAX_SPEED: 46, // м/с (~165 км/ч аркадно)
-  BASE_ACCEL: 24,
-  BRAKE_DECEL: 32,
+  BASE_MAX_SPEED: 48, // м/с (~172 км/ч аркадно)
+  BASE_ACCEL: 25,
+  BRAKE_DECEL: 34,
   SLOPE_GRAVITY_BOOST: 14,
-  STEER_SPEED: 22,
+  STEER_SPEED: 29,
   DRIFT_GRIP: 0.92,
   ICE_GRIP: 0.985,
   NORMAL_GRIP: 0.84,

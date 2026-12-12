@@ -1,4 +1,6 @@
 import { GADGETS, UPGRADES } from '../../shared/config.js';
+import { getTrackCenterX } from '../../shared/trackMath.js';
+import { getTrackById } from '../../shared/tracks/index.js';
 import type { GameSnapshot } from '../../shared/types.js';
 
 export interface HudHandlers {
@@ -40,6 +42,9 @@ export class HudUI {
   private speedVignetteEl!: HTMLDivElement;
   private laserWarnEl!: HTMLDivElement;
   private actionToastEl!: HTMLDivElement;
+  private rearRadarEl!: HTMLDivElement;
+  private minimapCanvas!: HTMLCanvasElement;
+  private minimapCtx!: CanvasRenderingContext2D;
 
   private lastFeedKey = '';
   private toastTimer = 0;
@@ -81,6 +86,8 @@ export class HudUI {
       <div class="laser-warn hidden" id="hud-laser-warn">ВНИМАНИЕ — ОРБИТАЛЬНЫЙ ЛАЗЕР НАВЕДЁН НА ВАС</div>
       <div class="action-toast hidden" id="hud-action-toast"></div>
       <div class="kill-feed" id="hud-feed"></div>
+      <canvas class="minimap-canvas" id="hud-minimap" width="116" height="220"></canvas>
+      <div class="rear-radar" id="hud-rear-radar"></div>
 
       <div class="center-banner hidden" id="hud-center-banner"></div>
 
@@ -131,6 +138,9 @@ export class HudUI {
     this.speedVignetteEl = this.root.querySelector('#hud-speed-vignette')!;
     this.laserWarnEl = this.root.querySelector('#hud-laser-warn')!;
     this.actionToastEl = this.root.querySelector('#hud-action-toast')!;
+    this.rearRadarEl = this.root.querySelector('#hud-rear-radar')!;
+    this.minimapCanvas = this.root.querySelector('#hud-minimap') as HTMLCanvasElement;
+    this.minimapCtx = this.minimapCanvas.getContext('2d')!;
 
     this.muteBtnEl.addEventListener('click', () => {
       const m = this.handlers.onToggleMute();
@@ -291,6 +301,81 @@ export class HudUI {
       driftBar.style.width = `${pct}%`;
       driftBar.className =
         'drift-fill ' + (me.driftCharge >= 1.5 ? 'lvl2' : me.driftCharge >= 0.7 ? 'lvl1' : '');
+    }
+
+    // 1. Радар преследователей сзади (видно, кто и с какой стороны догоняет!)
+    const chasers = snap.racers
+      .filter((r) => r.id !== me.id && !r.finished && r.respawnTimer <= 0 && r.z < me.z && me.z - r.z < 75)
+      .sort((a, b) => b.z - a.z)
+      .slice(0, 3);
+
+    this.rearRadarEl.innerHTML = chasers
+      .map((r) => {
+        const dist = Math.round(me.z - r.z);
+        const relX = r.x - me.x;
+        // +X — слева на экране, -X — справа на экране
+        const leftPct = Math.max(18, Math.min(82, 50 - relX * 2.2));
+        const close = dist <= 22 ? 'close' : '';
+        return `<div class="rear-marker ${close}" style="left:${leftPct.toFixed(1)}%;border-color:${r.colorHex}"><span>${esc(r.name)}</span><b>${dist}м</b></div>`;
+      })
+      .join('');
+
+    // 2. 2D мини-карта извилистой трассы со всеми поворотами и гонщиками
+    this.drawMinimap(snap, me.id);
+  }
+
+  private drawMinimap(snap: GameSnapshot, myId: string): void {
+    const ctx = this.minimapCtx;
+    const w = this.minimapCanvas.width;
+    const h = this.minimapCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const track = getTrackById(snap.trackId);
+    const padY = 14;
+    const usableH = h - padY * 2;
+
+    // Вычисляем масштаб по X, чтобы все повороты трассы влезли в мини-карту
+    let maxAbsX = 24;
+    for (let z = 0; z <= track.length; z += 40) {
+      maxAbsX = Math.max(maxAbsX, Math.abs(getTrackCenterX(track, z)) + track.halfWidth);
+    }
+    const mapX = (wx: number) => w * 0.5 - (wx / (maxAbsX * 1.15)) * (w * 0.44);
+    const mapY = (wz: number) => h - padY - Math.max(0, Math.min(1, wz / track.length)) * usableH;
+
+    // Рисуем извилистую линию трассы
+    ctx.beginPath();
+    for (let i = 0; i <= 60; i++) {
+      const z = (i / 60) * track.length;
+      const px = mapX(getTrackCenterX(track, z));
+      const py = mapY(z);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Финишная черта наверху
+    const fx = mapX(getTrackCenterX(track, track.length));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(fx - 7, padY - 3, 14, 4);
+
+    // Точки гонщиков
+    for (const r of snap.racers) {
+      const rx = mapX(r.x);
+      const ry = mapY(r.z);
+      const isMe = r.id === myId;
+      ctx.beginPath();
+      ctx.arc(rx, ry, isMe ? 5.2 : 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = r.colorHex;
+      ctx.fill();
+      if (isMe) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
     }
   }
 

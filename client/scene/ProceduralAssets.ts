@@ -214,10 +214,10 @@ export function createSkyTexture(biome: BiomeId): THREE.CanvasTexture {
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   if (biome === 'alpine') {
-    grad.addColorStop(0, '#137ef2');
-    grad.addColorStop(0.45, '#42b8ff');
-    grad.addColorStop(0.78, '#8ad9ff');
-    grad.addColorStop(1, '#d6f4ff');
+    grad.addColorStop(0, '#0a74eb');
+    grad.addColorStop(0.42, '#2eaef8');
+    grad.addColorStop(0.76, '#76d4ff');
+    grad.addColorStop(1, '#c8f1ff');
   } else if (biome === 'rooftops') {
     grad.addColorStop(0, '#0d0b24');
     grad.addColorStop(0.55, '#2b1952');
@@ -313,41 +313,137 @@ export function createCheckerTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-// --- Детализированные 3D-модели самоделок ---
+// Красно-белый щит-стрелка поворота (как в Mario Kart 8!)
+export function createChevronSignTexture(dir: 1 | -1): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 96;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#fafcff';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.fillStyle = '#ef3e3e';
+  for (let x = -32; x < 288; x += 64) {
+    ctx.beginPath();
+    if (dir === 1) {
+      ctx.moveTo(x + 36, 8);
+      ctx.lineTo(x + 6, 48);
+      ctx.lineTo(x + 36, 88);
+      ctx.lineTo(x + 62, 88);
+      ctx.lineTo(x + 32, 48);
+      ctx.lineTo(x + 62, 8);
+    } else {
+      ctx.moveTo(x + 26, 8);
+      ctx.lineTo(x + 56, 48);
+      ctx.lineTo(x + 26, 88);
+      ctx.lineTo(x, 88);
+      ctx.lineTo(x + 30, 48);
+      ctx.lineTo(x, 8);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
+// Разноцветная гирлянда с флажками над трассой
+export function buildFlagGarland(spanWidth: number): THREE.Group {
+  const g = new THREE.Group();
+  const colors = [0xff4757, 0xffbe0b, 0x2ec4e6, 0x45d664, 0xff7b29];
+  const ropeMat = new THREE.MeshBasicMaterial({ color: 0x3b404d });
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, spanWidth, 8), ropeMat);
+  rope.rotation.z = Math.PI / 2;
+  rope.position.y = 8.2;
+  g.add(rope);
+
+  const count = 12;
+  const flagGeo = new THREE.ConeGeometry(0.65, 1.35, 3);
+  flagGeo.rotateX(Math.PI);
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count - 0.5;
+    const x = t * (spanWidth - 2);
+    const sag = Math.cos(t * Math.PI) * 1.1;
+    const flag = new THREE.Mesh(
+      flagGeo,
+      new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.5 }),
+    );
+    flag.position.set(x, 7.6 - sag, 0);
+    g.add(flag);
+  }
+  return g;
+}
+
+// --- Хелпер скруглённых 3D-блоков с фасками (как Bevel в Blender) ---
+
+export function createRoundedBoxGeo(
+  w: number,
+  h: number,
+  d: number,
+  bevel = 0.1,
+  bevelSegs = 4,
+): THREE.BufferGeometry {
+  const b = Math.min(bevel, w * 0.28, h * 0.28, d * 0.28);
+  const iw = Math.max(0.02, w - b * 2);
+  const ih = Math.max(0.02, h - b * 2);
+  const id = Math.max(0.02, d - b * 2);
+
+  const shape = new THREE.Shape();
+  const hw = iw * 0.5;
+  const hh = ih * 0.5;
+  shape.moveTo(-hw, -hh);
+  shape.lineTo(hw, -hh);
+  shape.lineTo(hw, hh);
+  shape.lineTo(-hw, hh);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: id,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: bevelSegs,
+    curveSegments: 8,
+  });
+  geo.center();
+  return geo;
+}
+
+// --- Высокополигональные детализированные 3D-модели самоделок ---
 
 export function buildDetailedWheel(kind: VehicleBuild['wheels'] = 'wheels_std'): THREE.Group {
   const g = new THREE.Group();
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1c1e26, roughness: 0.9 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, metalness: 0.75, roughness: 0.25 });
-  const hubMat = new THREE.MeshStandardMaterial({ color: 0xe84828, roughness: 0.4 });
-  const springMat = new THREE.MeshStandardMaterial({ color: 0xffbe0b, metalness: 0.5, roughness: 0.35 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x222530, roughness: 0.78 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f2, metalness: 0.65, roughness: 0.22 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0xff5238, roughness: 0.35 });
+  const springMat = new THREE.MeshStandardMaterial({ color: 0xffc300, metalness: 0.5, roughness: 0.3 });
 
   if (kind === 'wheels_ski') {
-    const ski = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 1.85), rimMat);
-    ski.position.y = -0.35;
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.45), hubMat);
-    tip.position.set(0, -0.24, 1.05);
+    const ski = new THREE.Mesh(createRoundedBoxGeo(0.36, 0.12, 1.95, 0.04, 3), rimMat);
+    ski.position.y = -0.34;
+    const tip = new THREE.Mesh(createRoundedBoxGeo(0.36, 0.12, 0.52, 0.04, 3), hubMat);
+    tip.position.set(0, -0.22, 1.08);
     tip.rotation.x = -0.5;
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.55, 6), tireMat);
-    strut.position.y = -0.05;
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.58, 16), tireMat);
+    strut.position.y = -0.04;
     g.add(ski, tip, strut);
     return g;
   }
 
-  const radius = kind === 'wheels_monster' ? 0.82 : 0.56;
-  const width = kind === 'wheels_monster' ? 0.62 : 0.42;
+  const scale = kind === 'wheels_monster' ? 1.42 : 1.0;
 
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 14), tireMat);
-  tire.rotation.z = Math.PI / 2;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.03, 10), rimMat);
+  // Гладкая округлая шина из тора + внутренняя стенка (32 сегмента!)
+  const tireTorus = new THREE.Mesh(new THREE.TorusGeometry(0.38 * scale, 0.2 * scale, 16, 32), tireMat);
+  tireTorus.rotation.y = Math.PI / 2;
+  const tireCore = new THREE.Mesh(new THREE.CylinderGeometry(0.4 * scale, 0.4 * scale, 0.36 * scale, 28), tireMat);
+  tireCore.rotation.z = Math.PI / 2;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.28 * scale, 0.4 * scale, 24), rimMat);
   rim.rotation.z = Math.PI / 2;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, width + 0.06, 8), hubMat);
-  hub.rotation.z = Math.PI / 2;
-  g.add(tire, rim, hub);
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.14 * scale, 16, 12), hubMat);
+  hub.scale.set(1.6, 1, 1);
+  g.add(tireTorus, tireCore, rim, hub);
 
   if (kind === 'wheels_spring') {
-    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.52, 8), springMat);
-    coil.position.y = 0.42;
+    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.54, 18), springMat);
+    coil.position.y = 0.44;
     g.add(coil);
   }
   return g;
@@ -356,32 +452,33 @@ export function buildDetailedWheel(kind: VehicleBuild['wheels'] = 'wheels_std'):
 export function buildBuildModuleMesh(slot: BuildSlotId, mod: ModuleId): THREE.Object3D | null {
   if (mod === 'none') return null;
 
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xe6a938, metalness: 0.6, roughness: 0.3 });
-  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x3b404d, metalness: 0.7, roughness: 0.35 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0xe84828, roughness: 0.35 });
-  const cyanMat = new THREE.MeshStandardMaterial({ color: 0x2ec4e6, roughness: 0.3, metalness: 0.2 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.2 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xffb703, metalness: 0.45, roughness: 0.32 });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x3b4254, metalness: 0.55, roughness: 0.35 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xff4738, roughness: 0.32 });
+  const cyanMat = new THREE.MeshStandardMaterial({ color: 0x38d9ff, roughness: 0.28, metalness: 0.15 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xebf0f7, metalness: 0.78, roughness: 0.18 });
+  const innerDark = new THREE.MeshBasicMaterial({ color: 0x1a1d28 });
 
   if (slot === 'front') {
     if (mod === 'ram_plow') {
       const g = new THREE.Group();
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 0.55), steelMat);
-      blade.position.set(0, 0.75, 2.0);
-      blade.rotation.x = 0.34;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.24, 0.4), darkMetal);
-      bar.position.set(0, 0.7, 1.72);
+      const blade = new THREE.Mesh(createRoundedBoxGeo(2.85, 0.96, 0.56, 0.12, 4), steelMat);
+      blade.position.set(0, 0.76, 2.02);
+      blade.rotation.x = 0.32;
+      const bar = new THREE.Mesh(createRoundedBoxGeo(2.45, 0.28, 0.44, 0.06, 3), darkMetal);
+      bar.position.set(0, 0.72, 1.72);
       g.add(blade, bar);
       return g;
     }
     if (mod === 'spike_bumper') {
       const g = new THREE.Group();
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.35, 0.32), darkMetal);
+      const bar = new THREE.Mesh(createRoundedBoxGeo(2.55, 0.38, 0.36, 0.08, 3), darkMetal);
       bar.position.set(0, 0.75, 1.78);
       g.add(bar);
       for (const x of [-0.95, -0.48, 0, 0.48, 0.95]) {
-        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.75, 6), chromeMat);
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.78, 18), chromeMat);
         sp.rotation.x = Math.PI / 2;
-        sp.position.set(x, 0.75, 2.22);
+        sp.position.set(x, 0.75, 2.24);
         g.add(sp);
       }
       return g;
@@ -390,19 +487,23 @@ export function buildBuildModuleMesh(slot: BuildSlotId, mod: ModuleId): THREE.Ob
 
   if (slot === 'rear') {
     if (mod === 'turbo_jet') {
+      // Сочная гладкая красная турбина-сопло (как на референсе!)
       const g = new THREE.Group();
-      for (const x of [-0.42, 0.42]) {
-        const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.35, 10), accentMat);
-        jet.rotation.x = Math.PI / 2;
-        jet.position.set(x, 1.15, -1.95);
-        g.add(jet);
-      }
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.58, 1.55, 28), accentMat);
+      nozzle.rotation.x = Math.PI / 2;
+      nozzle.position.set(0, 1.05, -2.05);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.09, 14, 28), accentMat);
+      lip.position.set(0, 1.05, -2.82);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 24), innerDark);
+      core.rotation.x = Math.PI / 2;
+      core.position.set(0, 1.05, -2.82);
+      g.add(nozzle, lip, core);
       return g;
     }
     if (mod === 'double_boost') {
       const g = new THREE.Group();
       for (const x of [-0.48, 0.48]) {
-        const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.95, 6, 10), cyanMat);
+        const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.98, 12, 20), cyanMat);
         tank.rotation.x = Math.PI / 2;
         tank.position.set(x, 1.18, -1.78);
         g.add(tank);
@@ -414,11 +515,11 @@ export function buildBuildModuleMesh(slot: BuildSlotId, mod: ModuleId): THREE.Ob
   if (slot === 'top') {
     if (mod === 'spoiler') {
       const g = new THREE.Group();
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, 0.65), accentMat);
-      wing.position.set(0, 2.35, -1.35);
+      const wing = new THREE.Mesh(createRoundedBoxGeo(2.75, 0.16, 0.68, 0.05, 4), accentMat);
+      wing.position.set(0, 2.36, -1.35);
       wing.rotation.x = 0.16;
       for (const x of [-0.85, 0.85]) {
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.3), darkMetal);
+        const strut = new THREE.Mesh(createRoundedBoxGeo(0.14, 1.02, 0.34, 0.04, 3), darkMetal);
         strut.position.set(x, 1.85, -1.35);
         g.add(strut);
       }
@@ -426,21 +527,29 @@ export function buildBuildModuleMesh(slot: BuildSlotId, mod: ModuleId): THREE.Ob
       return g;
     }
     if (mod === 'steel_cage') {
-      const cage = new THREE.Mesh(
-        new THREE.BoxGeometry(2.25, 1.5, 2.6),
-        new THREE.MeshBasicMaterial({ color: 0x90e0ef, wireframe: true }),
-      );
-      cage.position.set(0, 1.5, 0);
-      return cage;
+      const g = new THREE.Group();
+      const barGeo = new THREE.CylinderGeometry(0.07, 0.07, 2.5, 12);
+      for (const x of [-1.05, 1.05]) {
+        const topRail = new THREE.Mesh(barGeo, chromeMat);
+        topRail.rotation.x = Math.PI / 2;
+        topRail.position.set(x, 2.15, 0);
+        g.add(topRail);
+        for (const z of [-1.1, 1.1]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.3, 12), chromeMat);
+          post.position.set(x, 1.5, z);
+          g.add(post);
+        }
+      }
+      return g;
     }
     if (mod === 'magnet_crate') {
       const g = new THREE.Group();
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.14, 8, 14, Math.PI), accentMat);
-      arc.position.set(0, 2.5, -0.2);
-      const tipL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.26), chromeMat);
-      tipL.position.set(-0.45, 2.36, -0.2);
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.15, 14, 28, Math.PI), accentMat);
+      arc.position.set(0, 2.52, -0.2);
+      const tipL = new THREE.Mesh(createRoundedBoxGeo(0.28, 0.3, 0.28, 0.05, 3), chromeMat);
+      tipL.position.set(-0.46, 2.36, -0.2);
       const tipR = tipL.clone();
-      tipR.position.x = 0.45;
+      tipR.position.x = 0.46;
       g.add(arc, tipL, tipR);
       return g;
     }
@@ -449,15 +558,15 @@ export function buildBuildModuleMesh(slot: BuildSlotId, mod: ModuleId): THREE.Ob
   if (slot === 'sideL' || slot === 'sideR') {
     const dir = slot === 'sideL' ? 1 : -1;
     if (mod === 'glider_wing') {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 1.35), cyanMat);
-      wing.position.set(dir * 2.05, 1.32, -0.1);
+      const wing = new THREE.Mesh(createRoundedBoxGeo(2.25, 0.16, 1.4, 0.06, 4), cyanMat);
+      wing.position.set(dir * 2.08, 1.32, -0.1);
       wing.rotation.z = dir * 0.1;
       return wing;
     }
     if (mod === 'side_spikes') {
       const g = new THREE.Group();
       for (const z of [-0.8, 0, 0.8]) {
-        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.72, 6), chromeMat);
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.76, 18), chromeMat);
         sp.rotation.z = -dir * (Math.PI / 2);
         sp.position.set(dir * 1.48, 0.9, z);
         g.add(sp);
@@ -465,7 +574,7 @@ export function buildBuildModuleMesh(slot: BuildSlotId, mod: ModuleId): THREE.Ob
       return g;
     }
     if (mod === 'armor_plate') {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 2.6), darkMetal);
+      const plate = new THREE.Mesh(createRoundedBoxGeo(0.32, 0.88, 2.65, 0.08, 4), darkMetal);
       plate.position.set(dir * 1.24, 0.96, 0);
       return plate;
     }
@@ -485,13 +594,13 @@ export function buildDetailedChassis(
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe6edf5, metalness: 0.85, roughness: 0.15 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x262a36, roughness: 0.8 });
 
-  // Рама и оси колёс
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 2.9), darkMat);
+  // Рама и оси колёс (скруглённая рама)
+  const frame = new THREE.Mesh(createRoundedBoxGeo(1.76, 0.28, 2.95, 0.06, 3), darkMat);
   frame.position.y = 0.56;
   bodyGroup.add(frame);
 
   for (const z of [-1.15, 1.15]) {
-    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.35, 6), chromeMat);
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.35, 16), chromeMat);
     axle.rotation.z = Math.PI / 2;
     axle.position.set(0, 0.55, z);
     bodyGroup.add(axle);
@@ -501,15 +610,15 @@ export function buildDetailedChassis(
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
   for (const sx of [-0.45, 0.45]) {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.75, 8), chromeMat);
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.75, 16), chromeMat);
     pipe.rotation.x = Math.PI / 2 - 0.25;
     pipe.position.set(sx, 0.75, -1.7);
     bodyGroup.add(pipe);
   }
   for (const sx of [-0.72, 0.72]) {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.12), tailMat);
+    const tail = new THREE.Mesh(createRoundedBoxGeo(0.36, 0.18, 0.14, 0.04, 3), tailMat);
     tail.position.set(sx, 0.92, -1.55);
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 10), headMat);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.14, 20), headMat);
     head.rotation.x = Math.PI / 2;
     head.position.set(sx, 0.92, 1.56);
     bodyGroup.add(tail, head);
@@ -518,82 +627,69 @@ export function buildDetailedChassis(
   const roof = new THREE.Group();
 
   if (type === 'bathtub') {
-    // Округлая эмалированная ванна с бортиками, краном и пузырьками пены!
-    const tubMat = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.2, metalness: 0.1 });
-    const tubBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.88, 1.45, 8, 14), tubMat);
+    // Округлая высокополигональная ванна с толстыми мягкими бортами, краном и пеной
+    const tubMat = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.2, metalness: 0.08 });
+    const tubBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.9, 1.48, 16, 28), tubMat);
     tubBody.rotation.x = Math.PI / 2;
-    tubBody.scale.set(1.05, 1, 0.65);
+    tubBody.scale.set(1.06, 1, 0.65);
     tubBody.position.set(0, 0.96, 0);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.18, 2.4), mainMat);
+    const stripe = new THREE.Mesh(createRoundedBoxGeo(1.98, 0.22, 2.45, 0.07, 4), mainMat);
     stripe.position.set(0, 1.18, 0);
-    // Хромированный кран спереди
-    const faucetNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.75, 8), chromeMat);
+    const faucetNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.75, 16), chromeMat);
     faucetNeck.position.set(0, 1.55, 1.25);
-    const faucetSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.45, 8), chromeMat);
+    const faucetSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.45, 16), chromeMat);
     faucetSpout.rotation.x = Math.PI / 2;
     faucetSpout.position.set(0, 1.88, 1.05);
-    // Пузырьки пены
-    const foamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+    const foamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
     for (const [fx, fz, r] of [
-      [-0.5, 0.6, 0.22],
-      [0.45, 0.5, 0.25],
-      [0.5, -0.5, 0.2],
-      [-0.45, -0.6, 0.24],
+      [-0.5, 0.6, 0.24],
+      [0.45, 0.5, 0.26],
+      [0.5, -0.5, 0.22],
+      [-0.45, -0.6, 0.25],
     ] as const) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), foamMat);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), foamMat);
       b.position.set(fx, 1.38, fz);
       roof.add(b);
     }
     roof.add(tubBody, stripe, faucetNeck, faucetSpout);
   } else if (type === 'sofa') {
-    // Плюшевый диван с подушками, валиками-подлокотниками и золотыми пуговицами
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.55, 2.4), mainMat);
+    // Мягкий скруглённый диван с валиками-подлокотниками
+    const seat = new THREE.Mesh(createRoundedBoxGeo(2.18, 0.58, 2.45, 0.14, 4), mainMat);
     seat.position.set(0, 0.95, 0);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.1, 0.55), mainMat);
+    const back = new THREE.Mesh(createRoundedBoxGeo(2.18, 1.12, 0.58, 0.14, 4), mainMat);
     back.position.set(0, 1.55, -0.95);
-    const armGeo = new THREE.CylinderGeometry(0.28, 0.28, 2.35, 10);
+    const armGeo = new THREE.CapsuleGeometry(0.28, 1.85, 12, 20);
     armGeo.rotateX(Math.PI / 2);
     const armL = new THREE.Mesh(armGeo, accentMat);
-    armL.position.set(-1.05, 1.25, 0);
+    armL.position.set(-1.06, 1.25, 0);
     const armR = new THREE.Mesh(armGeo, accentMat);
-    armR.position.set(1.05, 1.25, 0);
-    // Золотой бампер
-    const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.32, 0.35), chromeMat);
+    armR.position.set(1.06, 1.25, 0);
+    const bumper = new THREE.Mesh(createRoundedBoxGeo(2.34, 0.34, 0.38, 0.09, 4), chromeMat);
     bumper.position.set(0, 0.72, 1.55);
     roof.add(seat, back, armL, armR, bumper);
   } else if (type === 'cart') {
-    // Супермаркетная тележка с решёткой, ручкой и мини-пушкой на носу!
-    const wireMat = new THREE.MeshStandardMaterial({
-      color: 0xdce4ee,
-      metalness: 0.8,
-      roughness: 0.2,
-      wireframe: true,
-    });
-    const basket = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.95, 2.35), wireMat);
-    basket.position.set(0, 1.28, 0.1);
-    const bottom = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.16, 2.3), mainMat);
-    bottom.position.set(0, 0.8, 0.1);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.85, 8), accentMat);
+    const basket = new THREE.Mesh(createRoundedBoxGeo(1.82, 0.92, 2.38, 0.1, 4), mainMat);
+    basket.position.set(0, 1.22, 0.1);
+    const rim = new THREE.Mesh(createRoundedBoxGeo(1.9, 0.16, 2.46, 0.05, 3), chromeMat);
+    rim.position.set(0, 1.66, 0.1);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.88, 18), accentMat);
     handle.rotation.z = Math.PI / 2;
-    handle.position.set(0, 2.02, -1.18);
-    // Мини-пушка на носу
-    const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.2, 10), darkMat);
+    handle.position.set(0, 2.04, -1.18);
+    const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.27, 1.25, 22), darkMat);
     cannon.rotation.x = Math.PI / 2;
-    cannon.position.set(0, 1.2, 1.55);
-    roof.add(basket, bottom, handle, cannon);
+    cannon.position.set(0, 1.2, 1.58);
+    roof.add(basket, rim, handle, cannon);
   } else {
-    // Гроб на лыжах: вытянутая гранёная форма, золотая окантовка и лыжи!
-    const coffin = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.75, 3.2, 6), mainMat);
+    const coffin = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.76, 3.25, 8), mainMat);
     coffin.rotation.x = Math.PI / 2;
     coffin.scale.set(1.0, 1.0, 0.58);
     coffin.position.set(0, 1.08, 0);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 2.6), accentMat);
+    const trim = new THREE.Mesh(createRoundedBoxGeo(0.24, 0.14, 2.6, 0.04, 3), accentMat);
     trim.position.set(0, 1.48, 0);
-    const cross = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.22), accentMat);
+    const cross = new THREE.Mesh(createRoundedBoxGeo(0.98, 0.14, 0.24, 0.04, 3), accentMat);
     cross.position.set(0, 1.48, 0.55);
-    // Лыжи по бокам
     for (const sx of [-1.2, 1.2]) {
-      const ski = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 3.6), accentMat);
+      const ski = new THREE.Mesh(createRoundedBoxGeo(0.3, 0.1, 3.65, 0.04, 3), accentMat);
       ski.position.set(sx, 0.22, 0.1);
       roof.add(ski);
     }
@@ -602,21 +698,15 @@ export function buildDetailedChassis(
 
   bodyGroup.add(roof);
 
-  // Харизматичный водитель в шлеме + развевающийся шарфик!
+  // Гладкий высокополигональный водитель в шлеме + развевающийся шарф
   const driver = new THREE.Group();
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.36, 4, 8), darkMat);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.36, 10, 20), darkMat);
   torso.position.set(0, 1.48, -0.2);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), mainMat);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.35, 26, 20), mainMat);
   helmet.position.set(0, 1.98, -0.2);
-  const visor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.18, 0.24),
-    new THREE.MeshBasicMaterial({ color: 0x38e8ff }),
-  );
+  const visor = new THREE.Mesh(createRoundedBoxGeo(0.52, 0.19, 0.24, 0.06, 3), new THREE.MeshStandardMaterial({ color: 0x38e8ff, roughness: 0.15, metalness: 0.4 }));
   visor.position.set(0, 2.0, 0.06);
-  const scarf = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 0.1, 0.95),
-    new THREE.MeshBasicMaterial({ color: 0xffd15c }),
-  );
+  const scarf = new THREE.Mesh(createRoundedBoxGeo(0.2, 0.1, 0.95, 0.03, 3), new THREE.MeshBasicMaterial({ color: 0xffd15c }));
   scarf.position.set(0, 1.72, -0.78);
   driver.add(torso, helmet, visor, scarf);
   bodyGroup.add(driver);
@@ -624,20 +714,43 @@ export function buildDetailedChassis(
   return { roof, scarf };
 }
 
-export function buildPineTree(): THREE.Group {
-  const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa46c3d, roughness: 0.8 });
-  const leafDark = new THREE.MeshStandardMaterial({ color: 0x2cb852, roughness: 0.65, flatShading: true });
-  const leafLight = new THREE.MeshStandardMaterial({ color: 0x45d664, roughness: 0.65, flatShading: true });
+// Кэш гладких high-poly геометрий окружения (чтобы было красиво И 60 fps!)
+let cachedPineTier1: THREE.LatheGeometry | null = null;
+let cachedPineTier2: THREE.LatheGeometry | null = null;
+let cachedPineTier3: THREE.LatheGeometry | null = null;
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 2.8, 7), trunkMat);
-  trunk.position.y = 1.4;
-  const c1 = new THREE.Mesh(new THREE.ConeGeometry(4.0, 5.2, 7), leafDark);
-  c1.position.y = 4.6;
-  const c2 = new THREE.Mesh(new THREE.ConeGeometry(3.0, 4.8, 7), leafLight);
-  c2.position.y = 7.8;
-  const c3 = new THREE.Mesh(new THREE.ConeGeometry(1.9, 3.4, 7), leafLight);
-  c3.position.y = 10.6;
+function makeSmoothConeLathe(radius: number, height: number): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.01, 0),
+    new THREE.Vector2(radius * 0.92, 0),
+    new THREE.Vector2(radius, height * 0.08),
+    new THREE.Vector2(radius * 0.72, height * 0.45),
+    new THREE.Vector2(radius * 0.32, height * 0.82),
+    new THREE.Vector2(radius * 0.08, height * 0.97),
+    new THREE.Vector2(0.01, height),
+  ];
+  return new THREE.LatheGeometry(pts, 24);
+}
+
+export function buildPineTree(): THREE.Group {
+  if (!cachedPineTier1) {
+    cachedPineTier1 = makeSmoothConeLathe(4.1, 5.2);
+    cachedPineTier2 = makeSmoothConeLathe(3.1, 4.8);
+    cachedPineTier3 = makeSmoothConeLathe(2.0, 3.6);
+  }
+  const g = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa46c3d, roughness: 0.75 });
+  const leafDark = new THREE.MeshStandardMaterial({ color: 0x2cc256, roughness: 0.58 });
+  const leafLight = new THREE.MeshStandardMaterial({ color: 0x4ae06a, roughness: 0.55 });
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.78, 3.0, 18), trunkMat);
+  trunk.position.y = 1.5;
+  const c1 = new THREE.Mesh(cachedPineTier1, leafDark);
+  c1.position.y = 2.2;
+  const c2 = new THREE.Mesh(cachedPineTier2!, leafLight);
+  c2.position.y = 5.4;
+  const c3 = new THREE.Mesh(cachedPineTier3!, leafLight);
+  c3.position.y = 8.4;
   g.add(trunk, c1, c2, c3);
   return g;
 }
@@ -651,74 +764,83 @@ export function enableShadows(obj: THREE.Object3D, cast = true, receive = true):
   });
 }
 
-// Парящий небесный остров с объёмной светло-каменной скалой, сочной лаймовой травой, ёлками и маяком
+// Высокополигональный парящий остров со скруглённой травяной шапкой, объёмной скалой и гладким маяком
 export function buildFloatingIsland(withLighthouse: boolean, scale = 1): THREE.Group {
   const g = new THREE.Group();
-  const rockLight = new THREE.MeshStandardMaterial({ color: 0xb59f96, roughness: 0.85, flatShading: true });
-  const rockMid = new THREE.MeshStandardMaterial({ color: 0x9b8682, roughness: 0.88, flatShading: true });
-  const grassTop = new THREE.MeshStandardMaterial({ color: 0x79e254, roughness: 0.6, flatShading: true });
-  const grassEdge = new THREE.MeshStandardMaterial({ color: 0x52c442, roughness: 0.65, flatShading: true });
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0x3ec957, roughness: 0.6 });
+  const rockLight = new THREE.MeshStandardMaterial({ color: 0xb8a39b, roughness: 0.82, flatShading: true });
+  const rockMid = new THREE.MeshStandardMaterial({ color: 0x9c8886, roughness: 0.85, flatShading: true });
+  const grassTop = new THREE.MeshStandardMaterial({ color: 0x7ce657, roughness: 0.52 });
+  const grassEdge = new THREE.MeshStandardMaterial({ color: 0x52c844, roughness: 0.58 });
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x3ed45c, roughness: 0.55 });
 
-  // Составная объёмная скала снизу (мягче и натуральнее, чем один острый треугольник)
-  const rockMain = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 5.2, 11.5, 8), rockLight);
+  // Многослойная объёмная скала (детализированные грани + мягкая форма)
+  const rockMain = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 5.4, 11.5, 16), rockLight);
   rockMain.position.y = -6.8;
-  const rockTip = new THREE.Mesh(new THREE.ConeGeometry(5.6, 6.5, 7), rockMid);
+  const rockTip = new THREE.Mesh(new THREE.ConeGeometry(5.8, 6.8, 12), rockMid);
   rockTip.rotation.x = Math.PI;
-  rockTip.position.set(0.6, -15.2, -0.4);
-  const rockSideA = new THREE.Mesh(new THREE.DodecahedronGeometry(6.2, 0), rockMid);
-  rockSideA.scale.set(1.1, 1.35, 0.9);
+  rockTip.position.set(0.5, -15.2, -0.4);
+  const rockSideA = new THREE.Mesh(new THREE.IcosahedronGeometry(6.4, 1), rockMid);
+  rockSideA.scale.set(1.1, 1.32, 0.92);
   rockSideA.position.set(-5.8, -5.8, 3.2);
-  const rockSideB = new THREE.Mesh(new THREE.DodecahedronGeometry(5.5, 0), rockLight);
-  rockSideB.scale.set(1.0, 1.25, 1.0);
+  const rockSideB = new THREE.Mesh(new THREE.IcosahedronGeometry(5.6, 1), rockLight);
+  rockSideB.scale.set(1.02, 1.25, 1.0);
   rockSideB.position.set(6.0, -5.2, -2.8);
 
-  // Толстая двухслойная лаймовая шапка травы сверху
-  const grassBase = new THREE.Mesh(new THREE.CylinderGeometry(13.6, 12.8, 1.8, 8), grassEdge);
-  grassBase.position.y = -0.3;
-  const grassCap = new THREE.Mesh(new THREE.CylinderGeometry(13.8, 13.8, 1.5, 8), grassTop);
-  grassCap.position.y = 1.1;
-  g.add(rockMain, rockTip, rockSideA, rockSideB, grassBase, grassCap);
+  // Гладкая скруглённая двухслойная шапка травы (28 сегментов + тороидальная фаска!)
+  const grassBase = new THREE.Mesh(new THREE.CylinderGeometry(13.6, 12.6, 1.8, 28), grassEdge);
+  grassBase.position.y = -0.25;
+  const grassCap = new THREE.Mesh(new THREE.CylinderGeometry(13.2, 13.8, 1.35, 28), grassTop);
+  grassCap.position.y = 1.15;
+  const grassRim = new THREE.Mesh(new THREE.TorusGeometry(13.1, 0.72, 12, 28), grassTop);
+  grassRim.rotation.x = Math.PI / 2;
+  grassRim.position.y = 1.2;
+  g.add(rockMain, rockTip, rockSideA, rockSideB, grassBase, grassCap, grassRim);
 
-  // Деревья и кусты на острове
+  // Гладкие деревья и пушистые кусты
   const t1 = buildPineTree();
   t1.position.set(-5.6, 1.8, -2.5);
   t1.scale.setScalar(0.95);
   const t2 = buildPineTree();
   t2.position.set(5.8, 1.8, 2.0);
-  t2.scale.setScalar(0.75);
-  const bush1 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8), bushMat);
-  bush1.scale.set(1.2, 0.85, 1.1);
+  t2.scale.setScalar(0.76);
+  const bush1 = new THREE.Mesh(new THREE.SphereGeometry(2.1, 18, 14), bushMat);
+  bush1.scale.set(1.22, 0.85, 1.12);
   bush1.position.set(2.8, 2.5, -5.2);
-  const bush2 = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), bushMat);
+  const bush2 = new THREE.Mesh(new THREE.SphereGeometry(1.65, 18, 14), bushMat);
   bush2.position.set(-3.2, 2.4, 4.6);
   g.add(t1, t2, bush1, bush2);
 
-  // Красно-белый маяк как на референсе
+  // Гладкий 28-сегментный красно-белый маяк с полусферическим куполом
   if (withLighthouse) {
     const lh = new THREE.Group();
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4747, roughness: 0.45 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafd, roughness: 0.45 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xf04848, roughness: 0.42 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 0.42 });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0xfff3b0,
       emissive: 0xffd166,
-      emissiveIntensity: 0.6,
-      roughness: 0.2,
+      emissiveIntensity: 0.65,
+      roughness: 0.18,
     });
 
-    const s1 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.7, 3.6, 12), whiteMat);
+    const s1 = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.75, 3.6, 28), whiteMat);
     s1.position.y = 1.8;
-    const s2 = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 3.4, 12), redMat);
+    const s2 = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 3.4, 28), redMat);
     s2.position.y = 5.3;
-    const s3 = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.8, 3.0, 12), whiteMat);
+    const s3 = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.8, 3.0, 28), whiteMat);
     s3.position.y = 8.5;
-    const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.6, 0.5, 12), redMat);
+    const balcony = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.28, 12, 28), redMat);
+    balcony.rotation.x = Math.PI / 2;
     balcony.position.y = 10.1;
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 1.7, 12), glassMat);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.28, 1.75, 28), glassMat);
     lamp.position.y = 11.1;
-    const dome = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.5, 12), redMat);
-    dome.position.y = 13.2;
-    lh.add(s1, s2, s3, balcony, lamp, dome);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(1.65, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      redMat,
+    );
+    dome.position.y = 11.95;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.2, 16), redMat);
+    spire.position.y = 13.85;
+    lh.add(s1, s2, s3, balcony, lamp, dome, spire);
     lh.position.set(0.4, 1.8, -0.8);
     g.add(lh);
   }
@@ -728,16 +850,20 @@ export function buildFloatingIsland(withLighthouse: boolean, scale = 1): THREE.G
   return g;
 }
 
-export function buildWoodenFenceSegment(length: number): THREE.Group {
-  const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0xc2854d, roughness: 0.72 });
-  const postGeo = new THREE.BoxGeometry(0.46, 1.9, 0.46);
-  const railGeo = new THREE.BoxGeometry(0.26, 0.36, length);
+let cachedFencePostGeo: THREE.BufferGeometry | null = null;
 
-  const p1 = new THREE.Mesh(postGeo, woodMat);
-  p1.position.set(0, 0.95, -length * 0.42);
-  const p2 = new THREE.Mesh(postGeo, woodMat);
-  p2.position.set(0, 0.95, length * 0.42);
+export function buildWoodenFenceSegment(length: number): THREE.Group {
+  if (!cachedFencePostGeo) {
+    cachedFencePostGeo = createRoundedBoxGeo(0.48, 1.92, 0.48, 0.08, 3);
+  }
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xc4864d, roughness: 0.68 });
+  const railGeo = createRoundedBoxGeo(0.28, 0.36, length, 0.06, 3);
+
+  const p1 = new THREE.Mesh(cachedFencePostGeo, woodMat);
+  p1.position.set(0, 0.96, -length * 0.42);
+  const p2 = new THREE.Mesh(cachedFencePostGeo, woodMat);
+  p2.position.set(0, 0.96, length * 0.42);
   const rTop = new THREE.Mesh(railGeo, woodMat);
   rTop.position.set(0, 1.5, 0);
   const rBot = new THREE.Mesh(railGeo, woodMat);
@@ -750,23 +876,13 @@ export function buildWoodenFenceSegment(length: number): THREE.Group {
 export function buildMountainPeak(): THREE.Group {
   const g = new THREE.Group();
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x6c849e, roughness: 0.92, flatShading: true });
-  const rockDark = new THREE.MeshStandardMaterial({ color: 0x526982, roughness: 0.95, flatShading: true });
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f7fc, roughness: 0.65, flatShading: true });
 
-  const main = new THREE.Mesh(new THREE.ConeGeometry(48, 92, 7), rockMat);
+  const main = new THREE.Mesh(new THREE.ConeGeometry(48, 92, 12), rockMat);
   main.position.set(0, 46, 0);
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(19, 36, 7), snowMat);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(19, 36, 12), snowMat);
   cap.position.set(0, 74.5, 0);
-
-  const subL = new THREE.Mesh(new THREE.ConeGeometry(34, 62, 6), rockDark);
-  subL.position.set(-28, 31, 14);
-  const capL = new THREE.Mesh(new THREE.ConeGeometry(13, 24, 6), snowMat);
-  capL.position.set(-28, 50.5, 14);
-
-  const subR = new THREE.Mesh(new THREE.ConeGeometry(30, 54, 6), rockDark);
-  subR.position.set(26, 27, -10);
-
-  g.add(main, cap, subL, capL, subR);
+  g.add(main, cap);
   return g;
 }
 
@@ -774,19 +890,19 @@ export function buildCloud(): THREE.Group {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: 0xdff2ff,
-    emissiveIntensity: 0.35,
-    roughness: 0.95,
+    emissive: 0xe6f5ff,
+    emissiveIntensity: 0.4,
+    roughness: 0.92,
   });
   for (const [x, y, z, r] of [
-    [0, 0, 0, 6.2],
-    [-5.5, -1.0, 0.8, 4.6],
-    [5.5, -0.8, -0.8, 4.9],
-    [1.8, 2.4, 0, 4.2],
-    [-2.4, 1.8, -0.5, 3.8],
+    [0, 0, 0, 6.4],
+    [-5.6, -1.0, 0.8, 4.8],
+    [5.6, -0.8, -0.8, 5.0],
+    [1.8, 2.5, 0, 4.3],
+    [-2.5, 1.9, -0.5, 4.0],
   ] as const) {
-    const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat);
-    p.scale.set(1.15, 0.85, 0.95);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), mat);
+    p.scale.set(1.18, 0.84, 0.96);
     p.position.set(x, y, z);
     g.add(p);
   }

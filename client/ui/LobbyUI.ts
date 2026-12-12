@@ -256,6 +256,7 @@ export class LobbyUI {
             <span><b>Shift</b> дрифт-турбо</span>
             <span><b>Q / ПКМ</b> таран</span>
             <span><b>E / ЛКМ</b> гаджет</span>
+            <span><b>C</b> взгляд назад</span>
             <span><b>Space</b> прыжок / бочка</span>
           </div>
         `

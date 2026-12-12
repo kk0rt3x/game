@@ -236,7 +236,8 @@ function loop(now: number): void {
     net.sendInput(input);
   }
 
-  scene3d.update(dt, currentSnap, net.getMyId());
+  const lookBack = inMatch && (keys.has('KeyC') || keys.has('KeyV'));
+  scene3d.update(dt, currentSnap, net.getMyId(), lookBack);
 }
 
 requestAnimationFrame(loop);

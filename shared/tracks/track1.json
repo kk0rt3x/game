@@ -1,60 +1,84 @@
 {
   "id": "track1",
-  "name": "Альпийский склон",
-  "subtitle": "Солнечный спуск с трамплинами и валунами",
+  "name": "Небесный серпантин",
+  "subtitle": "Длинная трасса с крутыми виражами, парящими островами и шорткатами",
   "biome": "alpine",
-  "length": 1100,
-  "halfWidth": 15,
-  "slope": 0.2,
+  "length": 2150,
+  "halfWidth": 15.5,
+  "slope": 0.18,
   "hasGuardrails": true,
   "curves": [
-    { "zStart": 140, "zEnd": 460, "amp": 22 },
-    { "zStart": 540, "zEnd": 920, "amp": -24 }
+    { "zStart": 120, "zEnd": 520, "amp": 58 },
+    { "zStart": 540, "zEnd": 980, "amp": -72 },
+    { "zStart": 1000, "zEnd": 1440, "amp": 68 },
+    { "zStart": 1460, "zEnd": 1860, "amp": -62 },
+    { "zStart": 1870, "zEnd": 2120, "amp": 42 }
   ],
   "shortcuts": [
-    { "xOffset": 18.5, "zStart": 420, "zEnd": 560, "width": 6.5, "hasBoost": true }
+    { "xOffset": 18.5, "zStart": 470, "zEnd": 620, "width": 6.8, "hasBoost": true },
+    { "xOffset": -18.5, "zStart": 1160, "zEnd": 1330, "width": 6.8, "hasBoost": true },
+    { "xOffset": 18.5, "zStart": 1680, "zEnd": 1840, "width": 6.8, "hasBoost": true }
   ],
   "walls": [
-    { "id": "t1_w1", "x": 14, "z": 422, "width": 7 },
-    { "id": "t1_w2", "x": 0, "z": 635, "width": 8 }
+    { "id": "t1_w1", "x": 14, "z": 472, "width": 7.5 },
+    { "id": "t1_w2", "x": 0, "z": 780, "width": 8.5 },
+    { "id": "t1_w3", "x": -14, "z": 1162, "width": 7.5 },
+    { "id": "t1_w4", "x": 14, "z": 1682, "width": 7.5 }
   ],
   "ramps": [
-    { "x": 0, "z": 160, "width": 10, "length": 18, "height": 4.2, "launchVy": 15 },
-    { "x": -6, "z": 410, "width": 9, "length": 18, "height": 4.5, "launchVy": 16 },
-    { "x": 6, "z": 660, "width": 9, "length": 20, "height": 5.0, "launchVy": 17 },
-    { "x": 0, "z": 910, "width": 12, "length": 22, "height": 5.5, "launchVy": 18 }
+    { "x": 0, "z": 175, "width": 10, "length": 18, "height": 4.4, "launchVy": 15.5 },
+    { "x": -6, "z": 410, "width": 9, "length": 18, "height": 4.6, "launchVy": 16 },
+    { "x": 6, "z": 680, "width": 10, "length": 20, "height": 5.0, "launchVy": 17 },
+    { "x": 0, "z": 1020, "width": 11, "length": 20, "height": 5.2, "launchVy": 17.5 },
+    { "x": 6, "z": 1380, "width": 10, "length": 20, "height": 5.2, "launchVy": 17.5 },
+    { "x": -5, "z": 1740, "width": 10, "length": 20, "height": 5.4, "launchVy": 18 },
+    { "x": 0, "z": 1990, "width": 12, "length": 22, "height": 5.6, "launchVy": 18.5 }
   ],
   "boostPads": [
     { "x": -7, "z": 95, "width": 5, "length": 14 },
     { "x": 7, "z": 95, "width": 5, "length": 14 },
     { "x": 0, "z": 310, "width": 6, "length": 16 },
-    { "x": 8, "z": 540, "width": 5, "length": 16 },
-    { "x": -7, "z": 790, "width": 6, "length": 16 },
-    { "x": 0, "z": 1020, "width": 8, "length": 18 }
+    { "x": 8, "z": 580, "width": 5, "length": 16 },
+    { "x": -7, "z": 860, "width": 6, "length": 16 },
+    { "x": 0, "z": 1120, "width": 6, "length": 16 },
+    { "x": 7, "z": 1490, "width": 6, "length": 16 },
+    { "x": -6, "z": 1830, "width": 6, "length": 16 },
+    { "x": 0, "z": 2065, "width": 8, "length": 18 }
   ],
   "obstacles": [
-    { "id": "t1_o1", "kind": "boulder", "x": -4, "z": 240, "radius": 2.4 },
-    { "id": "t1_o2", "kind": "boulder", "x": 6, "z": 265, "radius": 2.6 },
+    { "id": "t1_o1", "kind": "boulder", "x": -4, "z": 245, "radius": 2.4 },
+    { "id": "t1_o2", "kind": "boulder", "x": 6, "z": 270, "radius": 2.6 },
     { "id": "t1_o3", "kind": "barrel", "x": 0, "z": 360, "radius": 1.8 },
-    { "id": "t1_o4", "kind": "boulder", "x": 5, "z": 485, "radius": 2.8 },
-    { "id": "t1_o5", "kind": "sweeper", "x": 0, "z": 600, "radius": 2.1, "swingRange": 10, "swingSpeed": 1.6, "phase": 0 },
-    { "id": "t1_o6", "kind": "barrel", "x": -5, "z": 730, "radius": 1.9 },
-    { "id": "t1_o7", "kind": "boulder", "x": 4, "z": 845, "radius": 2.6 },
-    { "id": "t1_o8", "kind": "sweeper", "x": 0, "z": 980, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.0, "phase": 1.5 }
+    { "id": "t1_o4", "kind": "sweeper", "x": 0, "z": 615, "radius": 2.2, "swingRange": 10, "swingSpeed": 1.7, "phase": 0 },
+    { "id": "t1_o5", "kind": "barrel", "x": -5, "z": 745, "radius": 1.9 },
+    { "id": "t1_o6", "kind": "boulder", "x": 5, "z": 925, "radius": 2.7 },
+    { "id": "t1_o7", "kind": "sweeper", "x": 0, "z": 1090, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.0, "phase": 1.2 },
+    { "id": "t1_o8", "kind": "barrel", "x": 4, "z": 1275, "radius": 1.9 },
+    { "id": "t1_o9", "kind": "boulder", "x": -6, "z": 1455, "radius": 2.7 },
+    { "id": "t1_o10", "kind": "sweeper", "x": 0, "z": 1610, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.2, "phase": 2.1 },
+    { "id": "t1_o11", "kind": "barrel", "x": -4, "z": 1895, "radius": 1.9 },
+    { "id": "t1_o12", "kind": "sweeper", "x": 0, "z": 2035, "radius": 2.2, "swingRange": 11, "swingSpeed": 2.2, "phase": 0.7 }
   ],
   "gaps": [],
   "iceZones": [
-    { "zStart": 740, "zEnd": 830 }
+    { "zStart": 840, "zEnd": 950 },
+    { "zStart": 1540, "zEnd": 1640 }
   ],
   "crates": [
     { "id": "t1_c1", "x": -5, "z": 70 },
     { "id": "t1_c2", "x": 5, "z": 70 },
-    { "id": "t1_c3", "x": 0, "z": 215 },
-    { "id": "t1_c4", "x": -8, "z": 355 },
-    { "id": "t1_c5", "x": 8, "z": 355 },
-    { "id": "t1_c6", "x": 0, "z": 510 },
-    { "id": "t1_c7", "x": -6, "z": 695 },
-    { "id": "t1_c8", "x": 6, "z": 695 },
-    { "id": "t1_c9", "x": 0, "z": 875 }
+    { "id": "t1_c3", "x": 0, "z": 220 },
+    { "id": "t1_c4", "x": -8, "z": 365 },
+    { "id": "t1_c5", "x": 8, "z": 365 },
+    { "id": "t1_c6", "x": 0, "z": 540 },
+    { "id": "t1_c7", "x": -6, "z": 720 },
+    { "id": "t1_c8", "x": 6, "z": 720 },
+    { "id": "t1_c9", "x": 0, "z": 965 },
+    { "id": "t1_c10", "x": -7, "z": 1210 },
+    { "id": "t1_c11", "x": 7, "z": 1210 },
+    { "id": "t1_c12", "x": 0, "z": 1440 },
+    { "id": "t1_c13", "x": -6, "z": 1650 },
+    { "id": "t1_c14", "x": 6, "z": 1650 },
+    { "id": "t1_c15", "x": 0, "z": 1920 }
   ]
 }

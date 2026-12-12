@@ -18,15 +18,18 @@ import {
   buildCloud,
   buildDetailedChassis,
   buildDetailedWheel,
+  buildFlagGarland,
   buildFloatingIsland,
   buildWoodenFenceSegment,
   createBarrelTexture,
   createBoostTexture,
   createBuildingTexture,
   createCheckerTexture,
+  createChevronSignTexture,
   createCrateTexture,
   createRampTexture,
   createRoadTexture,
+  createRoundedBoxGeo,
   createShadowTexture,
   createSkyTexture,
   createWallTexture,
@@ -68,7 +71,7 @@ interface BiomePalette {
 }
 
 const BIOMES: Record<BiomeId, BiomePalette> = {
-  alpine: { fog: 0x6ecbff, stripe: 0xf4e8c1, sceneryA: 0x3ec957, sceneryB: 0x6c757d, abyss: null },
+  alpine: { fog: 0x5cc5ff, stripe: 0xf4e8c1, sceneryA: 0x3ec957, sceneryB: 0x6c757d, abyss: null },
   rooftops: { fog: 0x2a1d4d, stripe: 0xffd15c, sceneryA: 0x23253a, sceneryB: 0xff5ca8, abyss: null },
   canyon: { fog: 0xe8a47c, stripe: 0xf5d7a1, sceneryA: 0xa84a28, sceneryB: 0xc96b3b, abyss: null },
   ice: { fog: 0x234570, stripe: 0xe8fbff, sceneryA: 0x9be7ff, sceneryB: 0x4ea8de, abyss: null },
@@ -203,8 +206,8 @@ export class DownhillScene {
     this.wallMeshes.clear();
 
     const pal = BIOMES[track.biome];
-    // Лёгкая чистая дымка, чтобы далёкие острова и небо оставались сочными!
-    this.scene.fog = new THREE.FogExp2(pal.fog, track.biome === 'alpine' ? 0.0019 : 0.0034);
+    // Чистая, очень лёгкая небесная дымка, чтобы сочный голубой цвет неба не бледнел!
+    this.scene.fog = new THREE.FogExp2(pal.fog, track.biome === 'alpine' ? 0.0013 : 0.0032);
     const skyMat = this.skyDome.material as THREE.MeshBasicMaterial;
     skyMat.map?.dispose();
     skyMat.map = createSkyTexture(track.biome);
@@ -235,16 +238,37 @@ export class DownhillScene {
     const width = track.halfWidth * 2;
     const skirtMat = new THREE.MeshStandardMaterial({
       color: track.biome === 'alpine' ? 0x6dd957 : 0x3b4054,
-      roughness: 0.75,
+      roughness: 0.7,
     });
+    const curbGeo = createRoundedBoxGeo(1.05, 0.36, 5.8, 0.08, 3);
+    const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xff4757, roughness: 0.45 });
+    const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 0.45 });
 
     for (const seg of segments) {
       this.addCurvedRibbon(track, seg.z0, seg.z1, width, 0, 0, roadMat, true, 24);
       // Объёмные боковые стенки полотна (зелёная травяная кромка на небесных трассах!)
       this.addRoadSideSkirts(track, seg.z0, seg.z1, track.halfWidth, 2.2, skirtMat);
 
+      // Объёмные скруглённые 3D красно-белые поребрики по краям дороги!
+      let curbIdx = 0;
+      for (let z = Math.ceil(seg.z0 / 6) * 6; z < seg.z1 - 3; z += 6) {
+        const midZ = z + 3;
+        const cx = getTrackCenterX(track, midZ);
+        const y = getBaseSlopeY(track, midZ);
+        const yaw = Math.atan(getTrackSlopeX(track, midZ));
+        const mat = curbIdx++ % 2 === 0 ? curbRedMat : curbWhiteMat;
+        for (const side of [-1, 1]) {
+          const curb = new THREE.Mesh(curbGeo, mat);
+          curb.position.set(cx + side * (track.halfWidth - 0.35), y + 0.14, midZ);
+          curb.rotation.set(slopeAngle, yaw, 0);
+          curb.castShadow = true;
+          curb.receiveShadow = true;
+          this.trackGroup.add(curb);
+        }
+      }
+
       if (track.hasGuardrails) {
-        // Тёплые деревянные заборчики вдоль обочины как на референсе!
+        // Тёплые скруглённые деревянные заборчики вдоль обочины как на референсе!
         for (const side of [-1, 1]) {
           for (let z = Math.ceil(seg.z0 / 16) * 16; z < seg.z1 - 8; z += 16) {
             const fence = buildWoodenFenceSegment(14.5);
@@ -258,6 +282,33 @@ export class DownhillScene {
             this.trackGroup.add(fence);
           }
         }
+      }
+    }
+
+    // Щиты-стрелки поворотов (как в Mario Kart 8) и гирлянды флажков на крутых виражах!
+    if (track.curves) {
+      const signLeftMat = new THREE.MeshStandardMaterial({ map: createChevronSignTexture(1), roughness: 0.4 });
+      const signRightMat = new THREE.MeshStandardMaterial({ map: createChevronSignTexture(-1), roughness: 0.4 });
+      const signGeo = createRoundedBoxGeo(6.4, 2.2, 0.42, 0.08, 3);
+      for (const c of track.curves) {
+        const dir: 1 | -1 = c.amp > 0 ? 1 : -1;
+        const outerSide = -dir; // внешняя сторона виража
+        const mat = dir === 1 ? signLeftMat : signRightMat;
+        for (const frac of [0.22, 0.42, 0.62]) {
+          const z = c.zStart + (c.zEnd - c.zStart) * frac;
+          const cx = getTrackCenterX(track, z);
+          const y = getBaseSlopeY(track, z);
+          const sign = new THREE.Mesh(signGeo, mat);
+          sign.position.set(cx + outerSide * (track.halfWidth + 2.2), y + 2.3, z);
+          sign.rotation.y = Math.atan(getTrackSlopeX(track, z)) + outerSide * 0.42;
+          sign.castShadow = true;
+          this.trackGroup.add(sign);
+        }
+        // Праздничная гирлянда флажков при входе в вираж
+        const gz = c.zStart + 20;
+        const garland = buildFlagGarland(width + 4);
+        garland.position.set(getTrackCenterX(track, gz), getBaseSlopeY(track, gz), gz);
+        this.trackGroup.add(garland);
       }
     }
 
@@ -845,7 +896,7 @@ export class DownhillScene {
     this.shakeIntensity = Math.min(1.8, Math.max(this.shakeIntensity, amount));
   }
 
-  public update(dt: number, snap: GameSnapshot | null, myRacerId: string): void {
+  public update(dt: number, snap: GameSnapshot | null, myRacerId: string, lookBack = false): void {
     this.clock += dt;
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 3.2);
     // Анимируем бегущие вперёд стрелки ускорителей!
@@ -933,20 +984,30 @@ export class DownhillScene {
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 6);
       this.camera.updateProjectionMatrix();
 
-      const lookAheadCx = getTrackCenterX(track, focusRacer.z + 24);
-      const desiredCam = new THREE.Vector3(
-        focusRacer.x * 0.82 + lookAheadCx * 0.18,
-        focusRacer.y + 6.5,
-        focusRacer.z - 12.8,
-      );
-      const desiredLook = new THREE.Vector3(
-        focusRacer.x * 0.55 + lookAheadCx * 0.45,
-        focusRacer.y + 0.8,
-        focusRacer.z + 26,
-      );
+      const slopeX = getTrackSlopeX(track, focusRacer.z);
+      const lookAheadCx = getTrackCenterX(track, focusRacer.z + 28);
+      const desiredCam = lookBack
+        ? new THREE.Vector3(focusRacer.x - slopeX * 4, focusRacer.y + 5.6, focusRacer.z + 13.5)
+        : new THREE.Vector3(
+            focusRacer.x * 0.86 + lookAheadCx * 0.14 - slopeX * 5.2,
+            focusRacer.y + 6.5,
+            focusRacer.z - 12.8,
+          );
+      const desiredLook = lookBack
+        ? new THREE.Vector3(focusRacer.x, focusRacer.y + 1.2, focusRacer.z - 32)
+        : new THREE.Vector3(
+            focusRacer.x * 0.45 + lookAheadCx * 0.55,
+            focusRacer.y + 0.8,
+            focusRacer.z + 28,
+          );
 
-      this.camPos.lerp(desiredCam, Math.min(1, dt * 9));
-      this.camLook.lerp(desiredLook, Math.min(1, dt * 11));
+      if (lookBack) {
+        this.camPos.copy(desiredCam);
+        this.camLook.copy(desiredLook);
+      } else {
+        this.camPos.lerp(desiredCam, Math.min(1, dt * 9));
+        this.camLook.lerp(desiredLook, Math.min(1, dt * 11));
+      }
 
       const shakeX = (Math.random() - 0.5) * this.shakeIntensity * 1.4;
       const shakeY = (Math.random() - 0.5) * this.shakeIntensity * 1.4;

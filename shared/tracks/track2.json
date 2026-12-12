@@ -8,8 +8,9 @@
   "slope": 0.21,
   "hasGuardrails": false,
   "curves": [
-    { "zStart": 110, "zEnd": 450, "amp": -25 },
-    { "zStart": 580, "zEnd": 980, "amp": 26 }
+    { "zStart": 100, "zEnd": 480, "amp": -56 },
+    { "zStart": 520, "zEnd": 960, "amp": 62 },
+    { "zStart": 980, "zEnd": 1190, "amp": -42 }
   ],
   "shortcuts": [
     { "xOffset": -16.5, "zStart": 330, "zEnd": 470, "width": 6.0, "hasBoost": true },
