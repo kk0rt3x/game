@@ -144,7 +144,9 @@ export class HudUI {
 
   public update(snap: GameSnapshot, myId: string): void {
     this.roundEl.textContent = `Раунд ${snap.roundIndex + 1}/${snap.totalRounds}`;
-    this.trackEl.textContent = snap.trackName;
+    this.trackEl.textContent = snap.mutatorLabel
+      ? `${snap.trackName} • ${snap.mutatorLabel}`
+      : snap.trackName;
     this.pauseBtnEl.textContent = snap.paused ? '▶' : '⏸';
 
     if (snap.mode === 'teams2v2') {
@@ -180,7 +182,8 @@ export class HudUI {
       this.centerBannerEl.classList.remove('hidden');
     } else if (snap.phase === 'countdown') {
       const n = Math.max(1, Math.ceil(snap.phaseTimer));
-      this.centerBannerEl.innerHTML = `<div class="banner-big countdown">${n}</div><div class="banner-sub">${esc(snap.trackName)}</div>`;
+      const mut = snap.mutatorLabel ? ` • ${esc(snap.mutatorLabel)}` : '';
+      this.centerBannerEl.innerHTML = `<div class="banner-big countdown">${n}</div><div class="banner-sub">${esc(snap.trackName)}${mut}</div>`;
       this.centerBannerEl.classList.remove('hidden');
     } else if (snap.phase === 'round_end') {
       const topList = [...snap.racers]

@@ -13,6 +13,7 @@ export type UpgradeId =
 export type GameMode = 'ffa' | 'duel' | 'teams2v2';
 export type TeamId = 0 | 1; // 0 = Синие, 1 = Красные (для 2v2)
 export type BiomeId = 'alpine' | 'rooftops' | 'canyon' | 'ice' | 'volcano';
+export type RoundMutatorId = 'normal' | 'low_grav' | 'rocket_party' | 'turbo_madness' | 'ice_age';
 export type PartSlot = 'wheelFL' | 'wheelFR' | 'wheelRL' | 'wheelRR' | 'roof';
 
 // --- Описание трассы (JSON) ---
@@ -279,6 +280,8 @@ export interface GameSnapshot {
   trackId: string;
   trackName: string;
   trackLength: number;
+  mutator: RoundMutatorId;
+  mutatorLabel: string;
   phaseTimer: number;
   raceTime: number;
   racers: RacerState[];

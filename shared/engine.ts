@@ -28,6 +28,7 @@ import type {
   PlayerInput,
   ProjectileState,
   RacerState,
+  RoundMutatorId,
   TeamId,
   TrackDef,
   UpgradeId,
@@ -57,6 +58,15 @@ const PLAYER_COLORS = [
   '#ff6eb4',
 ];
 
+const MUTATOR_LABELS: Record<RoundMutatorId, string> = {
+  normal: '',
+  low_grav: '🌙 Лунная гравитация',
+  rocket_party: '🚀 Ракетный хаос',
+  turbo_madness: '🔥 Турбо-безумие',
+  ice_age: '❄️ Сплошной лёд',
+};
+const RANDOM_MUTATORS: RoundMutatorId[] = ['low_grav', 'rocket_party', 'turbo_madness', 'ice_age'];
+
 export interface RacerSetup {
   id: string;
   name: string;
@@ -73,6 +83,8 @@ export class DownhillEngine {
   private roundIndex = 0;
   private totalRounds: number = GAME_CONFIG.TOTAL_ROUNDS;
   private track: TrackDef;
+  private mutator: RoundMutatorId = 'normal';
+  private rocketRainTimer = 0;
 
   private phaseTimer: number = GAME_CONFIG.COUNTDOWN_SEC;
   private raceTime = 0;
@@ -189,6 +201,8 @@ export class DownhillEngine {
   private setupRound(roundIdx: number): void {
     this.roundIndex = roundIdx;
     this.track = getTrackByIndex(roundIdx);
+    this.mutator = roundIdx === 0 ? 'normal' : this.rng.pick(RANDOM_MUTATORS);
+    this.rocketRainTimer = 5.0;
     this.phase = 'countdown';
     this.phaseTimer = GAME_CONFIG.COUNTDOWN_SEC;
     this.lastCountdownInt = 4;
@@ -398,6 +412,19 @@ export class DownhillEngine {
   private stepPhysics(dt: number): void {
     this.raceTime += dt;
 
+    // Мутатор «Ракетный хаос»: раздаёт ракету всем без гаджета каждые 6 с
+    if (this.mutator === 'rocket_party') {
+      this.rocketRainTimer -= dt;
+      if (this.rocketRainTimer <= 0) {
+        this.rocketRainTimer = 6.0;
+        for (const r of this.racers) {
+          if (!r.finished && r.respawnTimer <= 0 && r.gadget === null) {
+            r.gadget = 'rocket';
+          }
+        }
+      }
+    }
+
     // 1. Обновляем ящики
     for (const c of this.crates) {
       if (c.respawnTimer > 0) {
@@ -505,6 +532,7 @@ export class DownhillEngine {
         : r.boostTimer > 0
           ? GAME_CONFIG.BOOST_PAD_SPEED
           : GAME_CONFIG.BASE_MAX_SPEED * vDef.speedMult * (hasTurbo ? 1.14 : 1.0)) *
+      (this.mutator === 'turbo_madness' ? 1.18 : 1.0) *
       (r.grounded ? 1.0 : hasGlider ? 1.22 : 1.04);
 
     const accel =
@@ -530,7 +558,7 @@ export class DownhillEngine {
     r.vz = clamp(r.vz, 4, maxSpeed);
 
     // Руление по X
-    const onIce = r.grounded && isOnIce(this.track, r.z);
+    const onIce = r.grounded && (this.mutator === 'ice_age' || isOnIce(this.track, r.z));
     const steerPower =
       GAME_CONFIG.STEER_SPEED *
       vDef.steerMult *
@@ -610,7 +638,8 @@ export class DownhillEngine {
     }
 
     // Вертикальная физика и трамплины
-    const gravity = hasGlider && r.vy < 0 ? GAME_CONFIG.GRAVITY * 0.52 : GAME_CONFIG.GRAVITY;
+    const gravBase = this.mutator === 'low_grav' ? GAME_CONFIG.GRAVITY * 0.56 : GAME_CONFIG.GRAVITY;
+    const gravity = hasGlider && r.vy < 0 ? gravBase * 0.52 : gravBase;
     r.vy -= gravity * dt;
     r.y += r.vy * dt;
 
@@ -1212,6 +1241,8 @@ export class DownhillEngine {
       trackId: this.track.id,
       trackName: this.track.name,
       trackLength: this.track.length,
+      mutator: this.mutator,
+      mutatorLabel: MUTATOR_LABELS[this.mutator],
       phaseTimer: Math.max(0, this.phaseTimer),
       raceTime: this.raceTime,
       racers: this.racers.map((r) => ({

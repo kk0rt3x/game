@@ -1,0 +1,510 @@
+import * as THREE from 'three';
+import type { BiomeId, PartSlot, VehicleTypeId } from '../../shared/types.js';
+
+// Процедурные текстуры и детализированные 3D-модели без внешних файлов
+
+export function createRoadTexture(biome: BiomeId): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const ctx = cv.getContext('2d')!;
+
+  const baseColor =
+    biome === 'alpine'
+      ? '#404752'
+      : biome === 'rooftops'
+        ? '#2e3044'
+        : biome === 'canyon'
+          ? '#7a5236'
+          : biome === 'ice'
+            ? '#6ec4e2'
+            : '#2c2528';
+
+  ctx.fillStyle = baseColor;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Зернистая фактура асфальта / камня / льда
+  for (let i = 0; i < 3200; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const alpha = 0.04 + Math.random() * 0.08;
+    ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+    ctx.fillRect(x, y, 3, 3);
+  }
+
+  // Тёмные колеи от шин
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fillRect(110, 0, 55, 512);
+  ctx.fillRect(347, 0, 55, 512);
+
+  // Гоночные поребрики по краям дороги
+  const curbA = biome === 'rooftops' ? '#ff4da6' : biome === 'ice' ? '#ffffff' : '#e63946';
+  const curbB = biome === 'volcano' ? '#ff9f1c' : '#f4f6fa';
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillStyle = (y / 64) % 2 === 0 ? curbA : curbB;
+    ctx.fillRect(0, y, 24, 64);
+    ctx.fillRect(488, y, 24, 64);
+  }
+
+  // Центральная пунктирная разметка
+  ctx.fillStyle = biome === 'volcano' ? '#ff9f1c' : '#fff2c2';
+  for (let y = 16; y < 512; y += 128) {
+    ctx.fillRect(250, y, 12, 72);
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function createBoostTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 256;
+  const ctx = cv.getContext('2d')!;
+
+  ctx.fillStyle = '#072b28';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Светящиеся неоновые шевроны >>>
+  for (let y = 0; y < 256; y += 85) {
+    ctx.beginPath();
+    ctx.moveTo(28, y + 66);
+    ctx.lineTo(128, y + 12);
+    ctx.lineTo(228, y + 66);
+    ctx.lineTo(228, y + 84);
+    ctx.lineTo(128, y + 36);
+    ctx.lineTo(28, y + 84);
+    ctx.closePath();
+    ctx.fillStyle = '#00ffaa';
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+export function createRampTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 256;
+  const ctx = cv.getContext('2d')!;
+
+  ctx.fillStyle = '#ff9f1c';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.fillStyle = '#1b1d26';
+  for (let y = 0; y < 256; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(20, y + 54);
+    ctx.lineTo(128, y + 12);
+    ctx.lineTo(236, y + 54);
+    ctx.lineTo(236, y + 64);
+    ctx.lineTo(128, y + 26);
+    ctx.lineTo(20, y + 64);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+export function createWallTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 128;
+  const ctx = cv.getContext('2d')!;
+
+  ctx.fillStyle = '#b8422b';
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Кирпичная кладка
+  ctx.strokeStyle = '#5c1d12';
+  ctx.lineWidth = 4;
+  for (let row = 0; row < 4; row++) {
+    const y = row * 32;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+    const offset = row % 2 === 0 ? 0 : 32;
+    for (let x = offset; x < 256; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + 32);
+      ctx.stroke();
+    }
+  }
+
+  // Жёлто-чёрная предупреждающая полоса по центру
+  ctx.fillStyle = '#ffd15c';
+  ctx.fillRect(0, 48, 256, 30);
+  ctx.fillStyle = '#161820';
+  for (let x = -30; x < 280; x += 36) {
+    ctx.beginPath();
+    ctx.moveTo(x, 78);
+    ctx.lineTo(x + 16, 48);
+    ctx.lineTo(x + 30, 48);
+    ctx.lineTo(x + 14, 78);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  return new THREE.CanvasTexture(cv);
+}
+
+export function createBuildingTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 512;
+  const ctx = cv.getContext('2d')!;
+
+  ctx.fillStyle = '#1d2033';
+  ctx.fillRect(0, 0, 256, 512);
+
+  for (let y = 18; y < 495; y += 32) {
+    for (let x = 16; x < 240; x += 32) {
+      const lit = Math.random() > 0.38;
+      ctx.fillStyle = lit
+        ? Math.random() > 0.25
+          ? '#ffe48f'
+          : '#66f0ff'
+        : '#121524';
+      ctx.fillRect(x, y, 20, 18);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+export function createBarrelTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 128;
+  const ctx = cv.getContext('2d')!;
+
+  ctx.fillStyle = '#d62828';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#2b2d42';
+  ctx.fillRect(0, 18, 128, 10);
+  ctx.fillRect(0, 100, 128, 10);
+  ctx.fillStyle = '#ffd15c';
+  ctx.fillRect(0, 48, 128, 32);
+  ctx.fillStyle = '#111';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TNT', 64, 65);
+
+  return new THREE.CanvasTexture(cv);
+}
+
+export function createSkyTexture(biome: BiomeId): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 256;
+  const ctx = cv.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  if (biome === 'alpine') {
+    grad.addColorStop(0, '#1e6bb8');
+    grad.addColorStop(0.55, '#6ec1f5');
+    grad.addColorStop(1, '#e8f4fc');
+  } else if (biome === 'rooftops') {
+    grad.addColorStop(0, '#0d0b24');
+    grad.addColorStop(0.55, '#2b1952');
+    grad.addColorStop(1, '#ff5c8a');
+  } else if (biome === 'canyon') {
+    grad.addColorStop(0, '#7c2d12');
+    grad.addColorStop(0.5, '#e87a48');
+    grad.addColorStop(1, '#ffd49b');
+  } else if (biome === 'ice') {
+    grad.addColorStop(0, '#081529');
+    grad.addColorStop(0.45, '#194878');
+    grad.addColorStop(0.8, '#3bd1c8');
+    grad.addColorStop(1, '#b8f3ff');
+  } else {
+    grad.addColorStop(0, '#120406');
+    grad.addColorStop(0.55, '#4d120c');
+    grad.addColorStop(1, '#ff5a1f');
+  }
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Звёзды для ночных биомов
+  if (biome === 'rooftops' || biome === 'ice') {
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = 0; i < 120; i++) {
+      ctx.fillRect(Math.random() * 512, Math.random() * 120, 2, 2);
+    }
+  }
+
+  // Солнце / луна
+  const sunX = 256;
+  const sunY = biome === 'volcano' ? 175 : 140;
+  const sunGrad = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 55);
+  sunGrad.addColorStop(0, biome === 'ice' ? '#e8ffff' : '#fff8d6');
+  sunGrad.addColorStop(0.4, biome === 'rooftops' ? 'rgba(255,92,138,0.6)' : 'rgba(255,210,110,0.45)');
+  sunGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 55, 0, Math.PI * 2);
+  ctx.fill();
+
+  return new THREE.CanvasTexture(cv);
+}
+
+export function createShadowTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 128;
+  const ctx = cv.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 10, 64, 64, 60);
+  g.addColorStop(0, 'rgba(0,0,0,0.58)');
+  g.addColorStop(0.65, 'rgba(0,0,0,0.28)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(cv);
+}
+
+export function createCrateTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 128;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#ffbe0b';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#9b5de5';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, 114, 114);
+  ctx.fillStyle = '#1b1429';
+  ctx.font = 'bold 82px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('?', 64, 68);
+  return new THREE.CanvasTexture(cv);
+}
+
+export function createCheckerTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 64;
+  const ctx = cv.getContext('2d')!;
+  const sz = 32;
+  for (let y = 0; y < 2; y++) {
+    for (let x = 0; x < 8; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#ffffff' : '#11131a';
+      ctx.fillRect(x * sz, y * sz, sz, sz);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(4, 1);
+  return tex;
+}
+
+// --- Детализированные 3D-модели самоделок ---
+
+export function buildDetailedWheel(): THREE.Group {
+  const g = new THREE.Group();
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1c1e26, roughness: 0.9 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, metalness: 0.75, roughness: 0.25 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0xff6b35, roughness: 0.4 });
+
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.42, 14), tireMat);
+  tire.rotation.z = Math.PI / 2;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.45, 10), rimMat);
+  rim.rotation.z = Math.PI / 2;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.48, 8), hubMat);
+  hub.rotation.z = Math.PI / 2;
+  g.add(tire, rim, hub);
+  return g;
+}
+
+export function buildDetailedChassis(
+  type: VehicleTypeId,
+  bodyGroup: THREE.Group,
+  colorHex: string,
+  accentHex: string,
+): { roof: THREE.Object3D; scarf: THREE.Mesh } {
+  const mainMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.22 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.42, metalness: 0.15 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe6edf5, metalness: 0.85, roughness: 0.15 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x262a36, roughness: 0.8 });
+
+  // Рама и оси колёс
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 2.9), darkMat);
+  frame.position.y = 0.56;
+  bodyGroup.add(frame);
+
+  for (const z of [-1.15, 1.15]) {
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.35, 6), chromeMat);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.set(0, 0.55, z);
+    bodyGroup.add(axle);
+  }
+
+  // Две выхлопные трубы сзади
+  for (const sx of [-0.45, 0.45]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.75, 8), chromeMat);
+    pipe.rotation.x = Math.PI / 2 - 0.25;
+    pipe.position.set(sx, 0.75, -1.7);
+    bodyGroup.add(pipe);
+  }
+
+  const roof = new THREE.Group();
+
+  if (type === 'bathtub') {
+    // Округлая эмалированная ванна с бортиками, краном и пузырьками пены!
+    const tubMat = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.2, metalness: 0.1 });
+    const tubBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.88, 1.45, 8, 14), tubMat);
+    tubBody.rotation.x = Math.PI / 2;
+    tubBody.scale.set(1.05, 1, 0.65);
+    tubBody.position.set(0, 0.96, 0);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.18, 2.4), mainMat);
+    stripe.position.set(0, 1.18, 0);
+    // Хромированный кран спереди
+    const faucetNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.75, 8), chromeMat);
+    faucetNeck.position.set(0, 1.55, 1.25);
+    const faucetSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.45, 8), chromeMat);
+    faucetSpout.rotation.x = Math.PI / 2;
+    faucetSpout.position.set(0, 1.88, 1.05);
+    // Пузырьки пены
+    const foamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+    for (const [fx, fz, r] of [
+      [-0.5, 0.6, 0.22],
+      [0.45, 0.5, 0.25],
+      [0.5, -0.5, 0.2],
+      [-0.45, -0.6, 0.24],
+    ] as const) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 8), foamMat);
+      b.position.set(fx, 1.38, fz);
+      roof.add(b);
+    }
+    roof.add(tubBody, stripe, faucetNeck, faucetSpout);
+  } else if (type === 'sofa') {
+    // Плюшевый диван с подушками, валиками-подлокотниками и золотыми пуговицами
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.55, 2.4), mainMat);
+    seat.position.set(0, 0.95, 0);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.1, 0.55), mainMat);
+    back.position.set(0, 1.55, -0.95);
+    const armGeo = new THREE.CylinderGeometry(0.28, 0.28, 2.35, 10);
+    armGeo.rotateX(Math.PI / 2);
+    const armL = new THREE.Mesh(armGeo, accentMat);
+    armL.position.set(-1.05, 1.25, 0);
+    const armR = new THREE.Mesh(armGeo, accentMat);
+    armR.position.set(1.05, 1.25, 0);
+    // Золотой бампер
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.32, 0.35), chromeMat);
+    bumper.position.set(0, 0.72, 1.55);
+    roof.add(seat, back, armL, armR, bumper);
+  } else if (type === 'cart') {
+    // Супермаркетная тележка с решёткой, ручкой и мини-пушкой на носу!
+    const wireMat = new THREE.MeshStandardMaterial({
+      color: 0xdce4ee,
+      metalness: 0.8,
+      roughness: 0.2,
+      wireframe: true,
+    });
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.95, 2.35), wireMat);
+    basket.position.set(0, 1.28, 0.1);
+    const bottom = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.16, 2.3), mainMat);
+    bottom.position.set(0, 0.8, 0.1);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.85, 8), accentMat);
+    handle.rotation.z = Math.PI / 2;
+    handle.position.set(0, 2.02, -1.18);
+    // Мини-пушка на носу
+    const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.2, 10), darkMat);
+    cannon.rotation.x = Math.PI / 2;
+    cannon.position.set(0, 1.2, 1.55);
+    roof.add(basket, bottom, handle, cannon);
+  } else {
+    // Гроб на лыжах: вытянутая гранёная форма, золотая окантовка и лыжи!
+    const coffin = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.75, 3.2, 6), mainMat);
+    coffin.rotation.x = Math.PI / 2;
+    coffin.scale.set(1.0, 1.0, 0.58);
+    coffin.position.set(0, 1.08, 0);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 2.6), accentMat);
+    trim.position.set(0, 1.48, 0);
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.22), accentMat);
+    cross.position.set(0, 1.48, 0.55);
+    // Лыжи по бокам
+    for (const sx of [-1.2, 1.2]) {
+      const ski = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 3.6), accentMat);
+      ski.position.set(sx, 0.22, 0.1);
+      roof.add(ski);
+    }
+    roof.add(coffin, trim, cross);
+  }
+
+  bodyGroup.add(roof);
+
+  // Харизматичный водитель в шлеме + развевающийся шарфик!
+  const driver = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.36, 4, 8), darkMat);
+  torso.position.set(0, 1.48, -0.2);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), mainMat);
+  helmet.position.set(0, 1.98, -0.2);
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.18, 0.24),
+    new THREE.MeshBasicMaterial({ color: 0x38e8ff }),
+  );
+  visor.position.set(0, 2.0, 0.06);
+  const scarf = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.1, 0.95),
+    new THREE.MeshBasicMaterial({ color: 0xffd15c }),
+  );
+  scarf.position.set(0, 1.72, -0.78);
+  driver.add(torso, helmet, visor, scarf);
+  bodyGroup.add(driver);
+
+  return { roof, scarf };
+}
+
+export function buildPineTree(): THREE.Group {
+  const g = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x22573f, roughness: 0.85 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xedf6ff, roughness: 0.7 });
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 3.5, 6), trunkMat);
+  trunk.position.y = 1.75;
+  const c1 = new THREE.Mesh(new THREE.ConeGeometry(4.2, 5.5, 7), leafMat);
+  c1.position.y = 5.5;
+  const c2 = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5.0, 7), leafMat);
+  c2.position.y = 8.8;
+  const c3 = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.8, 7), snowMat);
+  c3.position.y = 11.8;
+  g.add(trunk, c1, c2, c3);
+  return g;
+}
+
+export function buildCloud(): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
+  for (const [x, y, z, r] of [
+    [0, 0, 0, 6],
+    [-5, -1, 1, 4.5],
+    [5, -0.8, -1, 4.8],
+    [2, 2, 0, 4],
+  ] as const) {
+    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), mat);
+    p.position.set(x, y, z);
+    g.add(p);
+  }
+  return g;
+}
+
+export type DetailedVehicleParts = Record<PartSlot, THREE.Object3D>;
