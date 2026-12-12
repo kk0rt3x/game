@@ -15,6 +15,7 @@ import {
   buildCloud,
   buildDetailedChassis,
   buildDetailedWheel,
+  buildMountainPeak,
   buildPineTree,
   createBarrelTexture,
   createBoostTexture,
@@ -106,6 +107,7 @@ export class DownhillScene {
   private shakeIntensity = 0;
   private camPos = new THREE.Vector3(0, 12, -16);
   private camLook = new THREE.Vector3(0, 0, 20);
+  private camRoll = 0;
   private processedEventIds = new Set<number>();
 
   constructor(container: HTMLElement) {
@@ -147,14 +149,20 @@ export class DownhillScene {
   };
 
   private setupLightsAndSky(): void {
-    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x352e42, 0.9);
+    const hemi = new THREE.HemisphereLight(0xfff4e0, 0x2d354c, 0.95);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff5dc, 1.45);
-    this.sunLight.position.set(40, 80, 30);
+    // Тёплое солнце «золотого часа»
+    this.sunLight = new THREE.DirectionalLight(0xffe6ba, 1.65);
+    this.sunLight.position.set(45, 75, 25);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.scene.add(this.sunLight);
+
+    // Холодный контровой свет для объёма на гранях машин и скал
+    const rim = new THREE.DirectionalLight(0x7cc6ff, 0.55);
+    rim.position.set(-50, 35, -40);
+    this.scene.add(rim);
 
     // Градиентный купол неба (следует за камерой)
     const skyGeo = new THREE.SphereGeometry(420, 24, 16);
@@ -205,12 +213,24 @@ export class DownhillScene {
     segments.push({ z0: cursor, z1: track.length + 120 });
 
     const width = track.halfWidth * 2;
-    const railMat = new THREE.MeshStandardMaterial({ color: pal.stripe, roughness: 0.55, metalness: 0.2 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ec, roughness: 0.4, metalness: 0.5 });
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x3b404d, roughness: 0.7, metalness: 0.4 });
+    const skirtMat = new THREE.MeshStandardMaterial({ color: 0x2a2d36, roughness: 0.9 });
+    const postGeo = new THREE.BoxGeometry(0.32, 1.3, 0.32);
+
     for (const seg of segments) {
       this.addCurvedRibbon(track, seg.z0, seg.z1, width, 0, 0, roadMat, true, 24);
+      // Объёмные боковые стенки дорожного полотна (толщина эстакады 2.4 м)
+      this.addRoadSideSkirts(track, seg.z0, seg.z1, track.halfWidth, 2.4, skirtMat);
+
       if (track.hasGuardrails) {
         for (const side of [-1, 1]) {
-          this.addCurvedRibbon(track, seg.z0, seg.z1, 0.75, side * (track.halfWidth + 0.35), 0.75, railMat, false, 20);
+          this.addCurvedRibbon(track, seg.z0, seg.z1, 0.55, side * (track.halfWidth + 0.3), 0.95, railMat, false, 20);
+          for (let z = Math.ceil(seg.z0 / 18) * 18; z < seg.z1; z += 18) {
+            const post = new THREE.Mesh(postGeo, postMat);
+            post.position.set(getTrackCenterX(track, z) + side * (track.halfWidth + 0.3), getBaseSlopeY(track, z) + 0.45, z);
+            this.trackGroup.add(post);
+          }
         }
       }
     }
@@ -381,6 +401,41 @@ export class DownhillScene {
     this.trackGroup.add(mesh);
   }
 
+  private addRoadSideSkirts(
+    track: TrackDef,
+    z0: number,
+    z1: number,
+    halfWidth: number,
+    depth: number,
+    mat: THREE.Material,
+  ): void {
+    const step = 12;
+    const steps = Math.max(2, Math.ceil((z1 - z0) / step));
+    for (const side of [-1, 1]) {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const z = z0 + ((z1 - z0) * i) / steps;
+        const x = getTrackCenterX(track, z) + side * halfWidth;
+        const y = getBaseSlopeY(track, z);
+        positions.push(x, y, z, x, y - depth, z);
+        if (i < steps) {
+          const b = i * 2;
+          if (side === -1) {
+            indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          } else {
+            indices.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      this.trackGroup.add(new THREE.Mesh(geo, mat));
+    }
+  }
+
   private buildScenery(track: TrackDef, pal: BiomePalette): void {
     const bldgMat = new THREE.MeshStandardMaterial({ map: this.buildingTex, roughness: 0.5 });
     const neonMat = new THREE.MeshBasicMaterial({ color: pal.sceneryB });
@@ -435,15 +490,16 @@ export class DownhillScene {
       }
     }
 
-    // Далёкие горные вершины по бокам на Альпах
+    // Многослойные снежные горные массивы на Альпах
     if (track.biome === 'alpine') {
-      const mtnMat = new THREE.MeshStandardMaterial({ color: 0x8ea8c3, roughness: 0.9, flatShading: true });
-      for (let z = 100; z <= track.length + 200; z += 180) {
+      for (let z = 90; z <= track.length + 220; z += 170) {
         const cx = getTrackCenterX(track, z);
         const y = getBaseSlopeY(track, z);
         for (const side of [-1, 1]) {
-          const mtn = new THREE.Mesh(new THREE.ConeGeometry(55, 110, 6), mtnMat);
-          mtn.position.set(cx + side * 95, y + 22, z);
+          const mtn = buildMountainPeak();
+          mtn.position.set(cx + side * 92, y - 16, z);
+          mtn.rotation.y = (z * 0.03 + side) % Math.PI;
+          mtn.scale.setScalar(0.9 + ((z * 7) % 4) * 0.15);
           this.trackGroup.add(mtn);
         }
       }
@@ -731,6 +787,11 @@ export class DownhillScene {
       const shakeY = (Math.random() - 0.5) * this.shakeIntensity * 1.4;
       this.camera.position.set(this.camPos.x + shakeX, this.camPos.y + shakeY, this.camPos.z);
       this.camera.lookAt(this.camLook);
+
+      // Динамический крен камеры в поворотах и при дрифте
+      const targetRoll = -focusRacer.vx * 0.0032;
+      this.camRoll += (targetRoll - this.camRoll) * Math.min(1, dt * 7);
+      this.camera.rotateZ(this.camRoll);
       this.skyDome.position.copy(this.camera.position);
 
       this.sunLight.position.set(focusRacer.x + 30, focusRacer.y + 60, focusRacer.z + 20);

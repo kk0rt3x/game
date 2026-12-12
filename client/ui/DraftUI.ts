@@ -1,7 +1,7 @@
 import { UPGRADES } from '../../shared/config.js';
 import type { GameSnapshot, UpgradeId } from '../../shared/types.js';
 
-// Межраундовый рогалик-драфт: выбор 1 из 3 апгрейдов прямо на корпус тачки
+// Межраундовый выбор апгрейда на корпус — строгий гоночный стиль без смайликов
 export class DraftUI {
   private root: HTMLDivElement;
   private onPick: (upgrade: UpgradeId) => void;
@@ -10,7 +10,7 @@ export class DraftUI {
   constructor(parent: HTMLElement, onPick: (upgrade: UpgradeId) => void) {
     this.onPick = onPick;
     this.root = document.createElement('div');
-    this.root.className = 'overlay-screen hidden';
+    this.root.className = 'modal-backdrop hidden';
     parent.appendChild(this.root);
   }
 
@@ -32,14 +32,16 @@ export class DraftUI {
     if (key !== this.renderedKey) {
       this.renderedKey = key;
       this.root.innerHTML = `
-        <div class="card draft-card">
-          <div class="card-head">
-            <div class="eyebrow">РАУНД ${snap.roundIndex + 1} ЗАВЕРШЁН • ПРОКАЧКА ТАЧКИ</div>
-            <h2>ВЫБЕРИ АПГРЕЙД НА КОРПУС</h2>
-            <p class="subtitle">Установится прямо на твою самоделку до конца турнира!</p>
+        <div class="modal-sheet draft-sheet">
+          <div class="sheet-header">
+            <div>
+              <div class="sheet-kicker">ГАРАЖ ПОСЛЕ РАУНДА ${snap.roundIndex + 1}</div>
+              <h2>Выберите деталь на корпус</h2>
+            </div>
+            <div class="sheet-timer" id="draft-timer">${Math.ceil(snap.phaseTimer)} с</div>
           </div>
-          <div class="draft-timer" id="draft-timer">Осталось: ${Math.ceil(snap.phaseTimer)} с</div>
-          <div class="draft-grid">
+
+          <div class="draft-cards">
             ${myChoice.options
               .map((uId) => {
                 const u = UPGRADES[uId];
@@ -47,31 +49,33 @@ export class DraftUI {
                 return `
                   <button
                     type="button"
-                    class="draft-option ${u.rare ? 'rare' : ''} ${picked ? 'picked' : ''}"
+                    class="up-card ${u.rare ? 'rare' : ''} ${picked ? 'picked' : ''}"
                     data-up="${uId}"
                     ${myChoice.picked ? 'disabled' : ''}
                   >
-                    ${u.rare ? '<div class="rare-tag">★ РЕДКИЙ</div>' : ''}
-                    <div class="draft-icon">${u.icon}</div>
-                    <div class="draft-name">${u.name}</div>
-                    <div class="draft-desc">${u.desc}</div>
+                    <div class="up-card-top">
+                      <span class="up-code">${u.code}</span>
+                      ${u.rare ? '<span class="up-rare">РЕДКИЙ</span>' : ''}
+                    </div>
+                    <div class="up-name">${u.name}</div>
+                    <div class="up-desc">${u.desc}</div>
                   </button>
                 `;
               })
               .join('')}
           </div>
-          ${myChoice.picked ? '<div class="waiting-note">Апгрейд установлен! Ждём остальных...</div>' : ''}
+          ${myChoice.picked ? '<div class="dim-note">Деталь установлена. Ждём остальных...</div>' : ''}
         </div>
       `;
 
-      this.root.querySelectorAll<HTMLButtonElement>('.draft-option:not([disabled])').forEach((btn) => {
+      this.root.querySelectorAll<HTMLButtonElement>('.up-card:not([disabled])').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.onPick(btn.dataset.up as UpgradeId);
         });
       });
     } else {
       const timerEl = this.root.querySelector('#draft-timer');
-      if (timerEl) timerEl.textContent = `Осталось: ${Math.ceil(snap.phaseTimer)} с`;
+      if (timerEl) timerEl.textContent = `${Math.ceil(snap.phaseTimer)} с`;
     }
   }
 

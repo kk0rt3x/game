@@ -6,7 +6,7 @@ export interface ResultsHandlers {
   onLobby: () => void;
 }
 
-// Экран итогов 5-раундового турнира
+// Экран итогов турнира — строгая таблица результатов без смайликов
 export class ResultsUI {
   private root: HTMLDivElement;
   private handlers: ResultsHandlers;
@@ -15,7 +15,7 @@ export class ResultsUI {
   constructor(parent: HTMLElement, handlers: ResultsHandlers) {
     this.handlers = handlers;
     this.root = document.createElement('div');
-    this.root.className = 'overlay-screen hidden';
+    this.root.className = 'modal-backdrop hidden';
     parent.appendChild(this.root);
   }
 
@@ -30,45 +30,47 @@ export class ResultsUI {
     const sorted = [...snap.racers].sort((a, b) => b.score - a.score || b.kills - a.kills);
     const winner = sorted[0];
 
-    let title = `🏆 ПОБЕДИЛ ${winner.name}!`;
+    let title = `Победитель: ${winner.name}`;
     if (snap.mode === 'teams2v2') {
       title =
         snap.teamScores[0] === snap.teamScores[1]
-          ? '🤝 НИЧЬЯ КОМАНД!'
+          ? 'Ничья команд'
           : snap.teamScores[0] > snap.teamScores[1]
-            ? `🏆 ПОБЕДИЛИ СИНИЕ (${snap.teamScores[0]} : ${snap.teamScores[1]})!`
-            : `🏆 ПОБЕДИЛИ КРАСНЫЕ (${snap.teamScores[1]} : ${snap.teamScores[0]})!`;
+            ? `Победа Синих (${snap.teamScores[0]} : ${snap.teamScores[1]})`
+            : `Победа Красных (${snap.teamScores[1]} : ${snap.teamScores[0]})`;
     }
 
     this.root.innerHTML = `
-      <div class="card results-card">
-        <div class="card-head">
-          <div class="eyebrow">ТУРНИР ЗАВЕРШЁН • 5 ТРАСС</div>
-          <h2>${esc(title)}</h2>
+      <div class="modal-sheet results-sheet">
+        <div class="sheet-header">
+          <div>
+            <div class="sheet-kicker">ИТОГИ ТУРНИРА — 5 ТРАСС</div>
+            <h2>${esc(title)}</h2>
+          </div>
         </div>
 
-        <div class="scoreboard">
+        <div class="res-table">
           ${sorted
             .map((r, idx) => {
               const v = VEHICLES[r.vehicle];
               const mine = r.id === myId ? 'mine' : '';
-              const ups = r.upgrades.map((u) => UPGRADES[u].icon).join(' ');
+              const ups = r.upgrades.map((u) => UPGRADES[u].code).join(' / ');
               return `
-                <div class="score-row ${mine}">
-                  <span class="rank">#${idx + 1}</span>
-                  <span class="r-name">${v.emoji} ${esc(r.name)}</span>
-                  <span class="r-ups">${ups}</span>
-                  <span class="r-kills">💥 ${r.kills}</span>
-                  <span class="r-pts"><b>${r.score}</b> очк.</span>
+                <div class="res-row ${mine}">
+                  <span class="res-rank">${idx + 1}</span>
+                  <span class="res-name"><b>${esc(r.name)}</b> <em class="dim">${v.name}</em></span>
+                  <span class="res-ups">${ups || '—'}</span>
+                  <span class="res-kills">${r.kills} выб.</span>
+                  <span class="res-pts"><b>${r.score}</b> очк.</span>
                 </div>
               `;
             })
             .join('')}
         </div>
 
-        <div class="results-btns">
-          <button type="button" class="btn btn-primary btn-xl" id="btn-res-again">🔥 ЕЩЁ ТУРНИР!</button>
-          <button type="button" class="btn btn-secondary" id="btn-res-lobby">В лобби</button>
+        <div class="sheet-actions">
+          <button type="button" class="btn-start" id="btn-res-again">Новый турнир</button>
+          <button type="button" class="btn-outline" id="btn-res-lobby">В меню</button>
         </div>
       </div>
     `;

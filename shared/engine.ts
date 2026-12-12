@@ -60,10 +60,10 @@ const PLAYER_COLORS = [
 
 const MUTATOR_LABELS: Record<RoundMutatorId, string> = {
   normal: '',
-  low_grav: '🌙 Лунная гравитация',
-  rocket_party: '🚀 Ракетный хаос',
-  turbo_madness: '🔥 Турбо-безумие',
-  ice_age: '❄️ Сплошной лёд',
+  low_grav: 'Лунная гравитация',
+  rocket_party: 'Ракетный хаос',
+  turbo_madness: 'Турбо-режим',
+  ice_age: 'Сплошной лёд',
 };
 const RANDOM_MUTATORS: RoundMutatorId[] = ['low_grav', 'rocket_party', 'turbo_madness', 'ice_age'];
 
@@ -593,11 +593,11 @@ export class DownhillEngine {
       if (r.driftCharge >= 1.5) {
         const dur = 1.75 * (hasDoubleBoost ? 1.45 : 1.0);
         r.boostTimer = Math.max(r.boostTimer, dur);
-        this.emitEvent('drift_boost', r.x, r.y + 0.5, r.z, r.id, undefined, 'СУПЕР-ДРИФТ! 🔥');
+        this.emitEvent('drift_boost', r.x, r.y + 0.5, r.z, r.id, undefined, 'СУПЕР-ДРИФТ');
       } else if (r.driftCharge >= 0.7) {
         const dur = 0.95 * (hasDoubleBoost ? 1.45 : 1.0);
         r.boostTimer = Math.max(r.boostTimer, dur);
-        this.emitEvent('drift_boost', r.x, r.y + 0.5, r.z, r.id, undefined, 'МИНИ-ТУРБО! ⚡');
+        this.emitEvent('drift_boost', r.x, r.y + 0.5, r.z, r.id, undefined, 'МИНИ-ТУРБО');
       }
       r.driftCharge = 0;
     }
@@ -922,7 +922,7 @@ export class DownhillEngine {
         best.stunTimer = 1.0;
         this.harpoons.push({ id: this.nextId++, fromId: r.id, toId: best.id, timer: 0.75 });
         this.emitEvent('harpoon', best.x, best.y + 1, best.z, r.id);
-        this.pushFeed(`🪝 ${r.name} загарпунил ${best.name}!`, 'hit');
+        this.pushFeed(`${r.name} загарпунил ${best.name}`, 'hit');
       } else {
         // Если впереди никого нет — даём рывок вперёд
         r.boostTimer = Math.max(r.boostTimer, 1.5);
@@ -950,7 +950,7 @@ export class DownhillEngine {
           fired: false,
         });
         this.emitEvent('laser_warn', target.x, target.y, target.z, r.id);
-        this.pushFeed(`⚡ ${r.name} навёл ОРБИТАЛЬНЫЙ ЛАЗЕР на ${target.name}!`, 'laser');
+        this.pushFeed(`${r.name} навёл орбитальный лазер на ${target.name}`, 'laser');
       }
     }
   }
@@ -1112,7 +1112,7 @@ export class DownhillEngine {
     r.vy = 13 + this.rng.next() * 5;
     r.vz = Math.max(8, r.vz * 0.65);
     this.emitEvent('explosion', r.x, r.y + 0.8, r.z, r.id);
-    this.pushFeed(`💥 ${message}`, 'hit');
+    this.pushFeed(message, 'hit');
   }
 
   private respawnRacer(r: RacerState): void {
@@ -1155,7 +1155,7 @@ export class DownhillEngine {
     }
 
     this.emitEvent('finish', r.x, r.y + 1, r.z, r.id, undefined, `${r.finishOrder}-е место`);
-    this.pushFeed(`🏁 ${r.name} финишировал #${r.finishOrder} (+${pts} очков)!`, 'finish');
+    this.pushFeed(`${r.name} финишировал #${r.finishOrder} (+${pts})`, 'finish');
   }
 
   private updatePlaces(): void {

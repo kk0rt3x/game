@@ -356,12 +356,22 @@ export function buildDetailedChassis(
     bodyGroup.add(axle);
   }
 
-  // Две выхлопные трубы сзади
+  // Две выхлопные трубы и задние красные стоп-сигналы
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2 });
   for (const sx of [-0.45, 0.45]) {
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.75, 8), chromeMat);
     pipe.rotation.x = Math.PI / 2 - 0.25;
     pipe.position.set(sx, 0.75, -1.7);
     bodyGroup.add(pipe);
+  }
+  for (const sx of [-0.72, 0.72]) {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.12), tailMat);
+    tail.position.set(sx, 0.92, -1.55);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 10), headMat);
+    head.rotation.x = Math.PI / 2;
+    head.position.set(sx, 0.92, 1.56);
+    bodyGroup.add(tail, head);
   }
 
   const roof = new THREE.Group();
@@ -488,6 +498,29 @@ export function buildPineTree(): THREE.Group {
   const c3 = new THREE.Mesh(new THREE.ConeGeometry(2.0, 3.8, 7), snowMat);
   c3.position.y = 11.8;
   g.add(trunk, c1, c2, c3);
+  return g;
+}
+
+export function buildMountainPeak(): THREE.Group {
+  const g = new THREE.Group();
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x6c849e, roughness: 0.92, flatShading: true });
+  const rockDark = new THREE.MeshStandardMaterial({ color: 0x526982, roughness: 0.95, flatShading: true });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f7fc, roughness: 0.65, flatShading: true });
+
+  const main = new THREE.Mesh(new THREE.ConeGeometry(48, 92, 7), rockMat);
+  main.position.set(0, 46, 0);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(19, 36, 7), snowMat);
+  cap.position.set(0, 74.5, 0);
+
+  const subL = new THREE.Mesh(new THREE.ConeGeometry(34, 62, 6), rockDark);
+  subL.position.set(-28, 31, 14);
+  const capL = new THREE.Mesh(new THREE.ConeGeometry(13, 24, 6), snowMat);
+  capL.position.set(-28, 50.5, 14);
+
+  const subR = new THREE.Mesh(new THREE.ConeGeometry(30, 54, 6), rockDark);
+  subR.position.set(26, 27, -10);
+
+  g.add(main, cap, subL, capL, subR);
   return g;
 }
 

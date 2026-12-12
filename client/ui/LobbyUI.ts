@@ -13,7 +13,7 @@ export interface LobbyHandlers {
 
 const VEHICLE_LIST: VehicleTypeId[] = ['bathtub', 'sofa', 'cart', 'coffin'];
 
-// Лобби: выбор тачки, режима (FFA / 1v1 / 2x2), старт с ботами или онлайн-комната по коду
+// Чистое гоночное лобби: левая панель, справа открыт живой 3D-вид на трассу
 export class LobbyUI {
   private root: HTMLDivElement;
   private handlers: LobbyHandlers;
@@ -29,7 +29,7 @@ export class LobbyUI {
   constructor(parent: HTMLElement, handlers: LobbyHandlers) {
     this.handlers = handlers;
     this.root = document.createElement('div');
-    this.root.className = 'overlay-screen';
+    this.root.className = 'lobby-dock';
     parent.appendChild(this.root);
 
     const params = new URLSearchParams(window.location.search);
@@ -74,83 +74,82 @@ export class LobbyUI {
     }
 
     this.root.innerHTML = `
-      <div class="card lobby-card">
-        <div class="card-head">
-          <div class="eyebrow">3D БОЕВОЙ РОГАЛИК-СПУСК • 5 ТРАСС • 1–8 ИГРОКОВ</div>
+      <aside class="lobby-panel">
+        <div class="brand">
+          <div class="brand-kicker">SCRAP DOWNHILL</div>
           <h1>СМЕРТЕЛЬНЫЙ СПУСК</h1>
-          <p class="subtitle">Несись с горы, разноси соперников гаджетами и собирай апгрейды на тачку после каждого заезда!</p>
+          <p class="brand-desc">5 трасс, разрушаемые самоделки, гаджеты и апгрейды между заездами.</p>
         </div>
 
-        <div class="lobby-top-row">
-          <div class="field">
-            <label for="inp-name">Имя</label>
+        <div class="form-grid">
+          <label class="field">
+            <span>Позывной</span>
             <input id="inp-name" type="text" maxlength="16" value="${esc(this.playerName)}" />
-          </div>
-          <div class="field">
-            <label for="sel-mode">Режим</label>
+          </label>
+          <label class="field">
+            <span>Режим</span>
             <select id="sel-mode">
               <option value="ffa" ${this.selectedMode === 'ffa' ? 'selected' : ''}>Каждый сам за себя</option>
               <option value="duel" ${this.selectedMode === 'duel' ? 'selected' : ''}>Дуэль 1 на 1</option>
-              <option value="teams2v2" ${this.selectedMode === 'teams2v2' ? 'selected' : ''}>Команды 2×2</option>
+              <option value="teams2v2" ${this.selectedMode === 'teams2v2' ? 'selected' : ''}>Команды 2 на 2</option>
             </select>
-          </div>
+          </label>
           ${
             this.selectedMode === 'ffa'
               ? `
-            <div class="field">
-              <label for="sel-bots">Соперники-боты</label>
+            <label class="field">
+              <span>Соперники</span>
               <select id="sel-bots">
                 ${[1, 3, 5, 7]
                   .map((n) => `<option value="${n}" ${this.botCount === n ? 'selected' : ''}>${n} ботов</option>`)
                   .join('')}
               </select>
-            </div>
+            </label>
           `
               : ''
           }
         </div>
 
-        <div class="field">
-          <label>Выбери самоделку</label>
-          <div class="vehicle-grid">
-            ${VEHICLE_LIST.map((id) => {
-              const v = VEHICLES[id];
-              const act = this.selectedVehicle === id ? 'active' : '';
-              return `
-                <button type="button" class="veh-card ${act}" data-veh="${id}">
-                  <div class="veh-emoji">${v.emoji}</div>
-                  <div class="veh-name">${v.name}</div>
-                  <div class="veh-desc">${v.desc}</div>
-                </button>
-              `;
-            }).join('')}
-          </div>
+        <div class="section-label">Машина</div>
+        <div class="vehicle-list">
+          ${VEHICLE_LIST.map((id) => {
+            const v = VEHICLES[id];
+            const act = this.selectedVehicle === id ? 'active' : '';
+            return `
+              <button type="button" class="veh-item ${act}" data-veh="${id}">
+                <div class="veh-row">
+                  <span class="veh-swatch" style="background:${v.colorHex};border-color:${v.accentHex}"></span>
+                  <span class="veh-title">${v.name}</span>
+                  <span class="veh-tag">${v.tag}</span>
+                </div>
+                <div class="veh-sub">${v.desc}</div>
+              </button>
+            `;
+          }).join('')}
         </div>
 
-        ${this.errorText ? `<div class="error-box">${esc(this.errorText)}</div>` : ''}
+        ${this.errorText ? `<div class="error-msg">${esc(this.errorText)}</div>` : ''}
 
-        <div class="lobby-btns">
-          <button type="button" class="btn btn-primary btn-xl" id="btn-solo">
-            🚀 ПОГНАЛИ! (Играть с ботами)
-          </button>
+        <div class="lobby-cta">
+          <button type="button" class="btn-start" id="btn-solo">Начать заезд</button>
 
-          <div class="coop-bar">
-            <button type="button" class="btn btn-secondary" id="btn-create">Создать онлайн-комнату</button>
-            <div class="join-group">
+          <div class="online-block">
+            <button type="button" class="btn-outline" id="btn-create">Создать комнату</button>
+            <div class="join-inline">
               <input id="inp-code" type="text" maxlength="4" value="${esc(this.roomCodeInput)}" placeholder="КОД" />
-              <button type="button" class="btn btn-secondary" id="btn-join">Войти</button>
+              <button type="button" class="btn-outline" id="btn-join">Войти</button>
             </div>
           </div>
         </div>
 
-        <div class="controls-strip">
-          <span><b>W/A/S/D</b> — газ и руль</span>
-          <span><b>E / ЛКМ</b> — гаджет</span>
-          <span><b>Shift</b> — дрифт-турбо</span>
-          <span><b>Q / ПКМ</b> — таран-рывок</span>
-          <span><b>Space</b> — прыжок / бочка в воздухе</span>
+        <div class="keys-help">
+          <span><b>WASD</b> газ и руль</span>
+          <span><b>Shift</b> дрифт-турбо</span>
+          <span><b>Q / ПКМ</b> таран</span>
+          <span><b>E / ЛКМ</b> гаджет</span>
+          <span><b>Space</b> прыжок / бочка</span>
         </div>
-      </div>
+      </aside>
     `;
 
     const nameInp = this.root.querySelector('#inp-name') as HTMLInputElement;
@@ -175,7 +174,7 @@ export class LobbyUI {
       codeInp.value = this.roomCodeInput;
     });
 
-    this.root.querySelectorAll<HTMLButtonElement>('.veh-card').forEach((btn) => {
+    this.root.querySelectorAll<HTMLButtonElement>('.veh-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedVehicle = btn.dataset.veh as VehicleTypeId;
         this.render();
@@ -202,7 +201,7 @@ export class LobbyUI {
 
     this.root.querySelector('#btn-join')?.addEventListener('click', () => {
       if (this.roomCodeInput.length !== 4) {
-        this.setError('Введи 4-буквенный код комнаты.');
+        this.setError('Введите 4-буквенный код комнаты.');
         return;
       }
       this.handlers.onJoinRoom(
@@ -219,71 +218,70 @@ export class LobbyUI {
     const shareUrl = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
 
     this.root.innerHTML = `
-      <div class="card lobby-card">
-        <div class="card-head">
-          <div class="eyebrow">ОНЛАЙН-КОМНАТА</div>
-          <h1 class="room-code">${room.code}</h1>
-          <div class="share-row">
+      <aside class="lobby-panel">
+        <div class="brand">
+          <div class="brand-kicker">ОНЛАЙН-КОМНАТА</div>
+          <h1 class="code-title">${room.code}</h1>
+          <div class="share-inline">
             <input type="text" readonly value="${esc(shareUrl)}" />
-            <button type="button" class="btn btn-secondary" id="btn-copy">Скопировать ссылку</button>
+            <button type="button" class="btn-outline" id="btn-copy">Копировать</button>
           </div>
         </div>
 
-        <div class="field">
-          <label>Гонщики в комнате (${room.players.length}/8)</label>
-          <div class="player-list">
-            ${room.players
-              .map((p) => {
-                const v = VEHICLES[p.vehicle];
-                const teamBadge =
-                  room.mode === 'teams2v2'
-                    ? `<span class="team-pill t${p.team}">${p.team === 0 ? 'Синие' : 'Красные'}</span>`
-                    : '';
-                return `
-                  <div class="player-row">
-                    <span>${v.emoji} <b>${esc(p.name)}</b> ${p.isHost ? '★' : ''} ${teamBadge}</span>
-                    <span class="muted">${v.name}${p.connected ? '' : ' (откл.)'}</span>
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Твоя самоделка</label>
-          <div class="vehicle-grid compact">
-            ${VEHICLE_LIST.map((id) => {
-              const v = VEHICLES[id];
+        <div class="section-label">Участники (${room.players.length}/8)</div>
+        <div class="roster-list">
+          ${room.players
+            .map((p) => {
+              const v = VEHICLES[p.vehicle];
+              const teamTag =
+                room.mode === 'teams2v2'
+                  ? `<span class="team-badge t${p.team}">${p.team === 0 ? 'Синие' : 'Красные'}</span>`
+                  : '';
               return `
-                <button type="button" class="veh-card ${this.selectedVehicle === id ? 'active' : ''}" data-veh="${id}">
-                  <div class="veh-emoji">${v.emoji}</div>
-                  <div class="veh-name">${v.name}</div>
-                </button>
+                <div class="roster-row">
+                  <span><b>${esc(p.name)}</b>${p.isHost ? ' (хост)' : ''} ${teamTag}</span>
+                  <span class="dim">${v.name}${p.connected ? '' : ' — откл.'}</span>
+                </div>
               `;
-            }).join('')}
-          </div>
+            })
+            .join('')}
         </div>
 
-        ${this.errorText ? `<div class="error-box">${esc(this.errorText)}</div>` : ''}
+        <div class="section-label">Ваша машина</div>
+        <div class="vehicle-list compact">
+          ${VEHICLE_LIST.map((id) => {
+            const v = VEHICLES[id];
+            return `
+              <button type="button" class="veh-item ${this.selectedVehicle === id ? 'active' : ''}" data-veh="${id}">
+                <div class="veh-row">
+                  <span class="veh-swatch" style="background:${v.colorHex};border-color:${v.accentHex}"></span>
+                  <span class="veh-title">${v.name}</span>
+                  <span class="veh-tag">${v.tag}</span>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
 
-        <div class="lobby-btns">
+        ${this.errorText ? `<div class="error-msg">${esc(this.errorText)}</div>` : ''}
+
+        <div class="lobby-cta">
           ${
             isHost
-              ? `<button type="button" class="btn btn-primary btn-xl" id="btn-start">🏁 НАЧАТЬ ТУРНИР (5 ТРАСС)</button>`
-              : `<div class="waiting-note">Ждём, пока хост запустит спуск...</div>`
+              ? `<button type="button" class="btn-start" id="btn-start">Запустить турнир</button>`
+              : `<div class="dim-note">Ожидание запуска от хоста...</div>`
           }
-          <button type="button" class="btn btn-ghost" id="btn-leave">Выйти из комнаты</button>
+          <button type="button" class="btn-flat" id="btn-leave">Выйти из комнаты</button>
         </div>
-      </div>
+      </aside>
     `;
 
     this.root.querySelector('#btn-copy')?.addEventListener('click', (e) => {
       navigator.clipboard?.writeText(shareUrl).catch(() => {});
-      (e.currentTarget as HTMLButtonElement).textContent = 'Скопировано!';
+      (e.currentTarget as HTMLButtonElement).textContent = 'Скопировано';
     });
 
-    this.root.querySelectorAll<HTMLButtonElement>('.veh-card').forEach((btn) => {
+    this.root.querySelectorAll<HTMLButtonElement>('.veh-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedVehicle = btn.dataset.veh as VehicleTypeId;
         this.handlers.onSelectVehicle(this.selectedVehicle);
