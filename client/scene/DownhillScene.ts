@@ -15,14 +15,16 @@ import type {
 } from '../../shared/types.js';
 import {
   buildBuildModuleMesh,
-  buildCloud,
+  buildCactusCluster,
   buildDetailedChassis,
   buildDetailedWheel,
   buildFlagGarland,
-  buildFloatingIsland,
+  buildGiantPeak,
   buildGrandstand,
-  buildHotAirBalloon,
-  buildLeafyTree,
+  buildGrassTuft,
+  buildPalmTree,
+  buildRockCliff,
+  buildSandTornado,
   buildWoodenFenceSegment,
   createBarrelTexture,
   createBoostTexture,
@@ -74,11 +76,11 @@ interface BiomePalette {
 }
 
 const BIOMES: Record<BiomeId, BiomePalette> = {
-  alpine: { fog: 0x5cc5ff, stripe: 0xf4e8c1, sceneryA: 0x3ec957, sceneryB: 0x6c757d, abyss: null },
-  rooftops: { fog: 0x2a1d4d, stripe: 0xffd15c, sceneryA: 0x23253a, sceneryB: 0xff5ca8, abyss: null },
-  canyon: { fog: 0xe8a47c, stripe: 0xf5d7a1, sceneryA: 0xa84a28, sceneryB: 0xc96b3b, abyss: null },
-  ice: { fog: 0x234570, stripe: 0xe8fbff, sceneryA: 0x9be7ff, sceneryB: 0x4ea8de, abyss: null },
-  volcano: { fog: 0x45140e, stripe: 0xff7b29, sceneryA: 0x1e191c, sceneryB: 0xff4500, abyss: 0xff3b00 },
+  alpine: { fog: 0xd6eae2, stripe: 0xf4e8c1, sceneryA: 0xb5b3a6, sceneryB: 0x357548, abyss: null },
+  rooftops: { fog: 0x5c4775, stripe: 0xffd15c, sceneryA: 0x2d2942, sceneryB: 0xf2a68d, abyss: null },
+  canyon: { fog: 0xeee5b8, stripe: 0xf5d7a1, sceneryA: 0x9c3d28, sceneryB: 0x5c8c38, abyss: null },
+  ice: { fog: 0xb9dde6, stripe: 0xe8fbff, sceneryA: 0x9be7ff, sceneryB: 0x4ea8de, abyss: null },
+  volcano: { fog: 0x7a3928, stripe: 0xff7b29, sceneryA: 0x2b1e1e, sceneryB: 0xff6b24, abyss: 0xd94814 },
 };
 
 // 3D-рендер «Смертельного спуска» на Three.js с процедурными текстурами и детализированными тачками
@@ -90,6 +92,8 @@ export class DownhillScene {
   private camera: THREE.PerspectiveCamera;
   private sunLight!: THREE.DirectionalLight;
   private skyDome!: THREE.Mesh;
+  private horizonPeak: THREE.Group | null = null;
+  private tornadoMesh: THREE.Group | null = null;
 
   private trackGroup = new THREE.Group();
   private garageGroup = new THREE.Group();
@@ -133,7 +137,7 @@ export class DownhillScene {
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.2, 520);
+    this.camera = new THREE.PerspectiveCamera(60, w / h, 0.2, 680);
     this.camera.position.copy(this.camPos);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -143,7 +147,7 @@ export class DownhillScene {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
+    this.renderer.toneMappingExposure = 1.04;
     container.appendChild(this.renderer.domElement);
 
     this.overlayEl = document.createElement('div');
@@ -167,15 +171,15 @@ export class DownhillScene {
   };
 
   private setupLightsAndSky(): void {
-    // Максимально выразительный свет и 4K мягкие тени (PCFSoftShadowMap 4096x4096)
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x6cb8ff, 0.78);
+    // Мягкий живописный дневной свет в духе PEAK: прохладное мятное небо сверху + тёплый песок снизу
+    const hemi = new THREE.HemisphereLight(0xeef7f0, 0x9c7b58, 0.9);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff5db, 2.0);
+    this.sunLight = new THREE.DirectionalLight(0xfff0cc, 1.9);
     this.sunLight.position.set(36, 62, 20);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(4096, 4096);
-    this.sunLight.shadow.radius = 2.5;
+    this.sunLight.shadow.radius = 2.8;
     this.sunLight.shadow.camera.left = -36;
     this.sunLight.shadow.camera.right = 36;
     this.sunLight.shadow.camera.top = 48;
@@ -186,12 +190,12 @@ export class DownhillScene {
     this.sunLight.shadow.normalBias = 0.035;
     this.scene.add(this.sunLight);
 
-    const rim = new THREE.DirectionalLight(0x6ecbff, 0.45);
+    const rim = new THREE.DirectionalLight(0xb2dfd9, 0.42);
     rim.position.set(-45, 35, -35);
     this.scene.add(rim);
 
-    // GLSL-шейдер купола неба с сочным градиентом, диском солнца и перистыми облаками
-    const skyGeo = new THREE.SphereGeometry(460, 32, 24);
+    // GLSL-шейдер купола неба в пастельной стилистике PEAK с живописными облачными лентами
+    const skyGeo = new THREE.SphereGeometry(480, 32, 24);
     const skyMat = createSkyShaderMaterial('alpine');
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyDome);
@@ -204,13 +208,22 @@ export class DownhillScene {
     this.crateMeshes.clear();
     this.wallMeshes.clear();
     this.floatingAnimItems = [];
+    if (this.horizonPeak) {
+      this.scene.remove(this.horizonPeak);
+      this.horizonPeak = null;
+    }
+    this.tornadoMesh = null;
 
     const pal = BIOMES[track.biome];
-    // Чистая, очень лёгкая небесная дымка, чтобы сочный голубой цвет неба и облака не бледнели
-    this.scene.fog = new THREE.FogExp2(pal.fog, track.biome === 'alpine' ? 0.00095 : 0.0026);
+    // Атмосферная воздушная перспектива (дальний гигантский пик и скалы мягко утопают в дымке PEAK!)
+    this.scene.fog = new THREE.FogExp2(pal.fog, track.biome === 'alpine' ? 0.0024 : 0.0028);
     const oldSkyMat = this.skyDome.material as THREE.Material;
     oldSkyMat.dispose();
     this.skyDome.material = createSkyShaderMaterial(track.biome);
+
+    // Величественный туманный пик-гора на горизонте (виден всегда вдали впереди!)
+    this.horizonPeak = buildGiantPeak(track.biome);
+    this.scene.add(this.horizonPeak);
 
     const slopeAngle = Math.atan(track.slope);
     const roadTex = createRoadTexture(track.biome);
@@ -236,12 +249,13 @@ export class DownhillScene {
 
     const width = track.halfWidth * 2;
     const skirtMat = new THREE.MeshStandardMaterial({
-      color: track.biome === 'alpine' ? 0x6dd957 : 0x3b4054,
-      roughness: 0.7,
+      color: track.biome === 'alpine' ? 0xb5b09e : 0x3b4054,
+      roughness: 0.92,
+      flatShading: true,
     });
-    const curbGeo = createRoundedBoxGeo(1.05, 0.36, 5.8, 0.08, 3);
-    const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xff4757, roughness: 0.45 });
-    const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 0.45 });
+    const curbGeo = createRoundedBoxGeo(1.05, 0.34, 5.8, 0.08, 3);
+    const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xc94f38, roughness: 0.78 });
+    const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf3ebd3, roughness: 0.8 });
 
     for (const seg of segments) {
       this.addCurvedRibbon(track, seg.z0, seg.z1, width, 0, 0, roadMat, true, 24);
@@ -267,18 +281,18 @@ export class DownhillScene {
       }
 
       if (track.hasGuardrails) {
-        // Зелёные травяные обочины вдоль ограждений (как в Mario Kart 8)
+        // Тёплые песчано-каменистые обочины в стилистике PEAK!
         if (track.biome === 'alpine') {
-          const grassStripMat = new THREE.MeshStandardMaterial({ color: 0x62d94e, roughness: 0.72 });
+          const sandStripMat = new THREE.MeshStandardMaterial({ color: 0xd9b270, roughness: 0.92 });
           for (const side of [-1, 1]) {
             this.addCurvedRibbon(
               track,
               seg.z0,
               seg.z1,
-              4.6,
-              side * (track.halfWidth + 2.25),
+              14.0,
+              side * (track.halfWidth + 6.9),
               -0.14,
-              grassStripMat,
+              sandStripMat,
               true,
               24,
             );
@@ -558,73 +572,65 @@ export class DownhillScene {
   }
 
   private buildScenery(track: TrackDef, pal: BiomePalette): void {
-    const bldgMat = new THREE.MeshStandardMaterial({ map: this.buildingTex, roughness: 0.5 });
+    const bldgMat = new THREE.MeshStandardMaterial({ map: this.buildingTex, roughness: 0.72 });
     const neonMat = new THREE.MeshBasicMaterial({ color: pal.sceneryB });
-    const mesaMat = new THREE.MeshStandardMaterial({ color: pal.sceneryA, roughness: 0.85, flatShading: true });
     const crystalMat = new THREE.MeshStandardMaterial({
-      color: 0x8be9ff,
-      emissive: 0x165570,
-      roughness: 0.15,
-      metalness: 0.3,
+      color: 0x9bdbf0,
+      emissive: 0x225a70,
+      roughness: 0.35,
+      metalness: 0.2,
     });
-    const peakMat = new THREE.MeshStandardMaterial({ color: 0x221b1e, roughness: 0.9, flatShading: true });
-
-    const balloonPalettes: Array<[number, number]> = [
-      [0xff4d6d, 0xffd166],
-      [0x3a86ff, 0xffffff],
-      [0xff9f1c, 0x2ec4b6],
-      [0x8338ec, 0xffbe0b],
-    ];
+    const peakMat = new THREE.MeshStandardMaterial({ color: 0x2b1e1e, roughness: 0.94, flatShading: true });
     const slopeAngle = Math.atan(track.slope);
 
-    // Зрительские трибуны у старта и перед финишем (живая атмосфера гоночного шоу!)
+    // Зрительские трибуны у старта и перед финишем
     if (track.biome === 'alpine' || track.biome === 'canyon' || track.biome === 'rooftops') {
-      for (const gz of [28, 66, track.length - 42]) {
+      for (const gz of [28, track.length - 42]) {
         const gcx = getTrackCenterX(track, gz);
         const gy = getBaseSlopeY(track, gz);
         const gyaw = Math.atan(getTrackSlopeX(track, gz));
         for (const side of [-1, 1]) {
           const stand = buildGrandstand();
-          stand.position.set(gcx + side * (track.halfWidth + 7.5), gy - 0.6, gz);
+          stand.position.set(gcx + side * (track.halfWidth + 8.5), gy - 0.6, gz);
           stand.rotation.set(slopeAngle * 0.6, gyaw - side * (Math.PI / 2), 0);
           this.trackGroup.add(stand);
         }
       }
     }
 
-    for (let z = 0; z <= track.length + 80; z += 44) {
+    // Песчаный вихрь-торнадо вдалеке на каньоне (как на 2-м скрине PEAK!)
+    if (track.biome === 'canyon') {
+      this.tornadoMesh = buildSandTornado();
+      this.trackGroup.add(this.tornadoMesh);
+    }
+
+    for (let z = 0; z <= track.length + 80; z += 36) {
       const cx = getTrackCenterX(track, z);
       const y = getBaseSlopeY(track, z);
-      const stepIdx = Math.round(z / 44);
+      const stepIdx = Math.round(z / 36);
       for (const side of [-1, 1]) {
-        const x = cx + side * (track.halfWidth + 18 + ((z * 7) % 16));
+        const x = cx + side * (track.halfWidth + 16 + ((z * 7) % 18));
         if (track.biome === 'alpine') {
-          // Парящие небесные острова с травой, ёлками, лиственными деревьями, водопадами и маяками!
-          const isBig = stepIdx % 3 === 0 && side === 1;
-          const island = buildFloatingIsland(isBig, isBig ? 1.28 : 0.85 + ((z * 3) % 3) * 0.14);
-          const iy = y + (isBig ? 5 : -2 + ((z * 5) % 9));
-          island.position.set(x + side * (isBig ? 10 : 4), iy, z);
-          island.rotation.y = (z * 0.05 + side) % Math.PI;
-          this.trackGroup.add(island);
-          this.floatingAnimItems.push({ obj: island, baseY: iy, phase: z * 0.04 + side, amp: 1.1 });
+          // Монументальные прибрежные гранёные скалы и каменные утёсы (как в PEAK!)
+          const isTall = stepIdx % 3 === 0;
+          const cliff = buildRockCliff('coastal', isTall ? 1.55 : 0.95 + ((z * 3) % 3) * 0.18);
+          cliff.position.set(x + side * (isTall ? 10 : 3), y - 7.5, z);
+          cliff.rotation.y = (z * 0.13 + side * 1.1) % (Math.PI * 2);
+          this.trackGroup.add(cliff);
 
-          // Далёкие парящие островки выше в небе для глубины панорамы
-          if (stepIdx % 2 === 0) {
-            const farIsl = buildFloatingIsland(false, 0.58);
-            const fy = y + 24;
-            farIsl.position.set(cx + side * 66, fy, z + 20);
-            this.trackGroup.add(farIsl);
-            this.floatingAnimItems.push({ obj: farIsl, baseY: fy, phase: z * 0.07 - side, amp: 1.5 });
+          // Изогнутые тропические пальмы вдоль песчаных обочин!
+          if (z > 45 && z < track.length - 45) {
+            const palm = buildPalmTree(0.95 + ((z * 5) % 4) * 0.14);
+            palm.position.set(cx + side * (track.halfWidth + 4.2 + ((z * 3) % 6)), y - 0.25, z + 12);
+            palm.rotation.y = (z * 0.21 + side * 0.9) % (Math.PI * 2);
+            this.trackGroup.add(palm);
           }
 
-          // Пышные лиственные деревья прямо на зелёной обочине за забором
-          if (track.hasGuardrails && stepIdx % 2 === (side === 1 ? 0 : 1) && z > 85 && z < track.length - 65) {
-            const tree = buildLeafyTree();
-            tree.position.set(cx + side * (track.halfWidth + 3.4), y - 0.15, z + 10);
-            tree.scale.setScalar(0.85 + ((z * 11) % 3) * 0.12);
-            enableShadows(tree, true, true);
-            this.trackGroup.add(tree);
-          }
+          // Пучки тёплой сухой травы прямо у обочины
+          const tuft = buildGrassTuft();
+          tuft.position.set(cx + side * (track.halfWidth + 2.2), y - 0.12, z + 18);
+          tuft.rotation.y = z * 0.5;
+          this.trackGroup.add(tuft);
         } else if (track.biome === 'rooftops') {
           const h = 42 + ((z * 13) % 36);
           const bldg = new THREE.Mesh(new THREE.BoxGeometry(13, h, 15), bldgMat);
@@ -634,9 +640,17 @@ export class DownhillScene {
           neon.position.set(x + side * 6, y + h * 0.18, z);
           this.trackGroup.add(neon);
         } else if (track.biome === 'canyon') {
-          const mesa = new THREE.Mesh(new THREE.CylinderGeometry(5, 9, 30, 7), mesaMat);
-          mesa.position.set(x + side * 5, y + 4, z);
-          this.trackGroup.add(mesa);
+          // Терракотовые скалы с песчаными шапками + кактусы сагуаро (как на 2-м скрине PEAK!)
+          const cliff = buildRockCliff('canyon', 1.15 + ((z * 3) % 3) * 0.28);
+          cliff.position.set(x + side * 6, y - 6, z);
+          cliff.rotation.y = (z * 0.17 + side) % (Math.PI * 2);
+          this.trackGroup.add(cliff);
+
+          if (stepIdx % 2 === 0) {
+            const cactus = buildCactusCluster(0.9 + ((z * 7) % 3) * 0.2);
+            cactus.position.set(cx + side * (track.halfWidth + 5.5), y - 0.4, z + 14);
+            this.trackGroup.add(cactus);
+          }
         } else if (track.biome === 'ice') {
           const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(5.5, 0), crystalMat);
           crystal.scale.set(0.65, 2.3, 0.65);
@@ -648,47 +662,22 @@ export class DownhillScene {
           this.trackGroup.add(spike);
         }
       }
-
-      // Яркие воздушные шары (монгольфьеры) высоко в небе!
-      if ((track.biome === 'alpine' || track.biome === 'canyon') && stepIdx % 4 === 1) {
-        const [colA, colB] = balloonPalettes[stepIdx % balloonPalettes.length];
-        const balloon = buildHotAirBalloon(colA, colB);
-        const side = stepIdx % 8 === 1 ? -1 : 1;
-        const by = y + 26 + ((z * 3) % 12);
-        balloon.position.set(cx + side * (46 + ((z * 5) % 24)), by, z + 18);
-        balloon.scale.setScalar(1.35);
-        this.trackGroup.add(balloon);
-        this.floatingAnimItems.push({ obj: balloon, baseY: by, phase: z * 0.03, amp: 2.2 });
-      }
-
-      // Плотное облачное море под трассой и пушистые облака по краям горизонта!
-      if (track.biome === 'alpine' || track.biome === 'canyon') {
-        const cloudHigh = buildCloud();
-        cloudHigh.position.set(cx + (stepIdx % 2 === 0 ? -52 : 52), y + 28, z + 15);
-        cloudHigh.scale.setScalar(1.45);
-        const cloudMid = buildCloud();
-        cloudMid.position.set(cx + (stepIdx % 2 === 0 ? 38 : -38), y - 16, z + 26);
-        cloudMid.scale.setScalar(2.1);
-        const cloudSea = buildCloud();
-        cloudSea.position.set(cx + ((stepIdx % 3) - 1) * 26, y - 34, z + 10);
-        cloudSea.scale.set(3.4, 1.8, 3.2);
-        this.trackGroup.add(cloudHigh, cloudMid, cloudSea);
-      }
     }
 
-    // Лава внизу на вулкане; на Альпах — открытое облачное небо (парящие острова!)
+    // Тёплый песчаный / каменный ландшафт под трассой, мягко уходящий в атмосферную дымку PEAK
     if (pal.abyss !== null) {
       const lavaMat = new THREE.MeshBasicMaterial({ color: pal.abyss });
-      const lava = new THREE.Mesh(new THREE.PlaneGeometry(300, track.length + 340), lavaMat);
-      lava.rotation.x = -Math.PI / 2 + Math.atan(track.slope);
+      const lava = new THREE.Mesh(new THREE.PlaneGeometry(340, track.length + 380), lavaMat);
+      lava.rotation.x = -Math.PI / 2 + slopeAngle;
       lava.position.set(0, getBaseSlopeY(track, track.length * 0.5) - 24, track.length * 0.5);
       this.trackGroup.add(lava);
-    } else if (track.biome === 'ice' || track.biome === 'canyon') {
-      const groundColor = track.biome === 'ice' ? 0x1b3b64 : 0x9c4a26;
+    } else if (track.biome === 'alpine' || track.biome === 'canyon' || track.biome === 'ice') {
+      const groundColor = track.biome === 'ice' ? 0x89b8cc : track.biome === 'canyon' ? 0xd9a868 : 0xd4aa68;
       const groundMat = new THREE.MeshStandardMaterial({ color: groundColor, roughness: 0.95 });
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(340, track.length + 340), groundMat);
-      ground.rotation.x = -Math.PI / 2 + Math.atan(track.slope);
-      ground.position.set(0, getBaseSlopeY(track, track.length * 0.5) - 2.3, track.length * 0.5);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(520, track.length + 420), groundMat);
+      ground.rotation.x = -Math.PI / 2 + slopeAngle;
+      ground.position.set(0, getBaseSlopeY(track, track.length * 0.5) - 2.6, track.length * 0.5);
+      ground.receiveShadow = true;
       this.trackGroup.add(ground);
     }
   }
@@ -709,21 +698,21 @@ export class DownhillScene {
     ring.position.y = 0.02;
 
     this.garageGroup.add(base, ring, this.garageCarGroup);
-    // Декор за подиумом гаража: парящий остров, воздушный шар и пушистые облака на фоне голубого неба
-    const gIsland = buildFloatingIsland(true, 0.72);
-    gIsland.position.set(16, -2, -26);
-    const gBalloon = buildHotAirBalloon(0xff4d6d, 0xffd166);
-    gBalloon.position.set(-14, 6, -34);
-    gBalloon.scale.setScalar(0.85);
-    const gCloudA = buildCloud();
-    gCloudA.position.set(-22, -4, -22);
-    gCloudA.scale.setScalar(1.1);
-    const gCloudB = buildCloud();
-    gCloudB.position.set(24, 9, -40);
-    gCloudB.scale.setScalar(1.25);
-    this.garageGroup.add(gIsland, gBalloon, gCloudA, gCloudB);
+    // Декор за подиумом гаража в стилистике PEAK: прибрежные скалы, изогнутые пальмы и туманный пик!
+    const gCliff = buildRockCliff('coastal', 0.9);
+    gCliff.position.set(16, -6, -24);
+    const gPalmA = buildPalmTree(1.0);
+    gPalmA.position.set(10, -1, -18);
+    gPalmA.rotation.y = 0.8;
+    const gPalmB = buildPalmTree(0.85);
+    gPalmB.position.set(-13, -2, -20);
+    gPalmB.rotation.y = -1.2;
+    const gPeak = buildGiantPeak('alpine');
+    gPeak.scale.setScalar(0.55);
+    gPeak.position.set(4, -22, -165);
+    this.garageGroup.add(gCliff, gPalmA, gPalmB, gPeak);
 
-    // Поднимаем подиум выше склона, чтобы машина стояла чисто на фоне неба и островов
+    // Поднимаем подиум выше склона, чтобы машина стояла на фоне скал, пальм и туманного пика
     this.garageGroup.position.set(0, 18, -45);
     this.scene.add(this.garageGroup);
   }
@@ -991,6 +980,7 @@ export class DownhillScene {
     if (!snap) {
       // Режим 3D-гаража: показываем подиум с собираемой тачкой правее левой панели!
       this.garageGroup.visible = true;
+      if (this.horizonPeak) this.horizonPeak.visible = false;
       this.garageYaw += dt * 0.35;
       this.garageCarGroup.rotation.y = this.garageYaw;
       const gp = this.garageGroup.position;
@@ -1105,6 +1095,24 @@ export class DownhillScene {
       this.camRoll += (targetRoll - this.camRoll) * Math.min(1, dt * 7);
       this.camera.rotateZ(this.camRoll);
       this.skyDome.position.copy(this.camera.position);
+
+      // Гигантский туманный пик-гора всегда возвышается вдали на горизонте (как в PEAK!)
+      if (this.horizonPeak) {
+        this.horizonPeak.visible = true;
+        this.horizonPeak.position.set(
+          this.camera.position.x + 12,
+          this.camera.position.y - 68,
+          this.camera.position.z + 290,
+        );
+      }
+      if (this.tornadoMesh) {
+        this.tornadoMesh.position.set(
+          this.camera.position.x - 58,
+          this.camera.position.y - 32,
+          this.camera.position.z + 190,
+        );
+        this.tornadoMesh.rotation.y = this.clock * 1.4;
+      }
 
       // Снаппинг позиции солнца по сетке 2 м убирает мерцание 4K-теней при езде
       const sx = Math.round(focusRacer.x * 0.5) * 2;

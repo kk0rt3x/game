@@ -9,44 +9,54 @@ export function createRoadTexture(biome: BiomeId): THREE.CanvasTexture {
   cv.height = 512;
   const ctx = cv.getContext('2d')!;
 
-  // Чистый, светлый, «игрушечный» асфальт как на референсе (без грязного шума)
+  // Тёплая живописная матовая поверхность в духе PEAK (песчаная грунтовка / тёплый камень)
   const baseColor =
     biome === 'alpine'
-      ? '#94a0b8'
+      ? '#d8ae6e'
       : biome === 'rooftops'
-        ? '#454a6b'
+        ? '#45435c'
         : biome === 'canyon'
-          ? '#c48f65'
+          ? '#c77c48'
           : biome === 'ice'
-            ? '#90ddf5'
-            : '#4a3d42';
+            ? '#9ccce0'
+            : '#4a3a3a';
 
   ctx.fillStyle = baseColor;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Лёгкие полосы движения
-  ctx.fillStyle = 'rgba(255,255,255,0.09)';
-  ctx.fillRect(88, 0, 120, 512);
-  ctx.fillRect(304, 0, 120, 512);
+  // Мягкая живописная фактура песка / камня (крупные мазки без мелкого цифрового шума)
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 73) % 512;
+    const y = (i * 137) % 512;
+    const w = 26 + (i % 5) * 14;
+    const h = 42 + (i % 4) * 24;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,244,214,0.11)' : 'rgba(110,72,38,0.08)';
+    ctx.fillRect(x, y, w, h);
+  }
 
-  // Тонкие белые полосы вдоль краёв асфальта
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.fillRect(36, 0, 6, 512);
-  ctx.fillRect(470, 0, 6, 512);
+  // Накатанные колеи от тачек
+  ctx.fillStyle = biome === 'alpine' || biome === 'canyon' ? 'rgba(145,92,42,0.16)' : 'rgba(255,255,255,0.08)';
+  ctx.fillRect(102, 0, 84, 512);
+  ctx.fillRect(326, 0, 84, 512);
 
-  // Сочные красно-белые гоночные поребрики по краям дороги
-  const curbA = biome === 'rooftops' ? '#ff4da6' : biome === 'ice' ? '#38b6ff' : '#ff4757';
-  const curbB = '#ffffff';
+  // Мягкие краевые полосы
+  ctx.fillStyle = 'rgba(255,248,228,0.42)';
+  ctx.fillRect(38, 0, 7, 512);
+  ctx.fillRect(467, 0, 7, 512);
+
+  // Тёплые стилизованные поребрики (терракота + кремовый)
+  const curbA = biome === 'rooftops' ? '#e85d8c' : biome === 'ice' ? '#4aa8c9' : '#c94f38';
+  const curbB = '#f3ebd3';
   for (let y = 0; y < 512; y += 64) {
     ctx.fillStyle = (y / 64) % 2 === 0 ? curbA : curbB;
     ctx.fillRect(0, y, 34, 64);
     ctx.fillRect(478, y, 34, 64);
   }
 
-  // Чистая светлая центральная разметка
-  ctx.fillStyle = biome === 'volcano' ? '#ffb703' : '#e6efff';
-  for (let y = 20; y < 512; y += 128) {
-    ctx.fillRect(251, y, 10, 70);
+  // Тёплая кремовая центральная разметка
+  ctx.fillStyle = biome === 'volcano' ? '#f4a261' : '#f7f0d4';
+  for (let y = 24; y < 512; y += 128) {
+    ctx.fillRect(250, y, 12, 66);
   }
 
   const tex = new THREE.CanvasTexture(cv);
@@ -208,12 +218,13 @@ export function createBarrelTexture(): THREE.CanvasTexture {
 
 // Сочный GLSL-шейдер неба (глубокий зенит, тёплый горизонт, солнечный диск с ореолом)
 export function createSkyShaderMaterial(biome: BiomeId): THREE.ShaderMaterial {
-  const presets: Record<BiomeId, { top: number; mid: number; horizon: number; sun: number }> = {
-    alpine: { top: 0x0b6ef5, mid: 0x3cb8ff, horizon: 0xd4f4ff, sun: 0xfff6cf },
-    rooftops: { top: 0x0b0820, mid: 0x2a1854, horizon: 0xff5a8a, sun: 0xffa6c1 },
-    canyon: { top: 0x7c2c14, mid: 0xe67a45, horizon: 0xffe2ad, sun: 0xfff3c4 },
-    ice: { top: 0x071730, mid: 0x164a84, horizon: 0x7beeff, sun: 0xe8ffff },
-    volcano: { top: 0x120406, mid: 0x52150c, horizon: 0xff6b24, sun: 0xffb703 },
+  // Мягкая пастельно-живописная палитра в духе PEAK / Firewatch / Ghibli
+  const presets: Record<BiomeId, { top: number; mid: number; horizon: number; sun: number; cloud: number }> = {
+    alpine: { top: 0x72b6bc, mid: 0xb7ded9, horizon: 0xecf3e2, sun: 0xfff8dc, cloud: 0xf9fbf2 },
+    rooftops: { top: 0x262142, mid: 0x5c4775, horizon: 0xf2a68d, sun: 0xffe0b5, cloud: 0xf7cbb4 },
+    canyon: { top: 0xc2bd82, mid: 0xdfd89e, horizon: 0xf8f2cc, sun: 0xfffce0, cloud: 0xfffdf0 },
+    ice: { top: 0x4b7496, mid: 0x8eb8cc, horizon: 0xd9eef2, sun: 0xf4fcff, cloud: 0xf4fbff },
+    volcano: { top: 0x3b1d1c, mid: 0x7d3b2b, horizon: 0xe8965a, sun: 0xffd28a, cloud: 0xf0b27a },
   };
   const p = presets[biome];
 
@@ -226,7 +237,8 @@ export function createSkyShaderMaterial(biome: BiomeId): THREE.ShaderMaterial {
       uMidColor: { value: new THREE.Color(p.mid) },
       uHorizonColor: { value: new THREE.Color(p.horizon) },
       uSunColor: { value: new THREE.Color(p.sun) },
-      uSunDir: { value: new THREE.Vector3(-0.42, 0.44, 0.8).normalize() },
+      uCloudColor: { value: new THREE.Color(p.cloud) },
+      uSunDir: { value: new THREE.Vector3(-0.22, 0.36, 0.9).normalize() },
     },
     vertexShader: `
       varying vec3 vWorldDir;
@@ -240,27 +252,32 @@ export function createSkyShaderMaterial(biome: BiomeId): THREE.ShaderMaterial {
       uniform vec3 uMidColor;
       uniform vec3 uHorizonColor;
       uniform vec3 uSunColor;
+      uniform vec3 uCloudColor;
       uniform vec3 uSunDir;
       varying vec3 vWorldDir;
       void main() {
         vec3 d = normalize(vWorldDir);
-        float h = clamp(d.y * 0.5 + 0.5, 0.0, 1.0);
-        // Градиент: горизонт (d.y ~ -0.05..0.08) -> середина -> глубокий зенит
-        float tLow = smoothstep(-0.18, 0.14, d.y);
-        float tHigh = smoothstep(0.08, 0.62, d.y);
+        // Мягкий атмосферный градиент неба
+        float tLow = smoothstep(-0.15, 0.16, d.y);
+        float tHigh = smoothstep(0.10, 0.65, d.y);
         vec3 col = mix(uHorizonColor, uMidColor, tLow);
         col = mix(col, uTopColor, tHigh);
 
-        // Солнечный диск и мягкий золотистый ореол
+        // Широкое мягкое солнечное свечение (как дымка вокруг солнца в PEAK)
         float sunDot = max(dot(d, uSunDir), 0.0);
-        float halo = pow(sunDot, 14.0) * 0.38;
-        float disc = smoothstep(0.9975, 0.9992, sunDot) * 0.95;
-        col += uSunColor * (halo + disc);
+        float glow = pow(sunDot, 5.0) * 0.34;
+        float disc = smoothstep(0.9965, 0.999, sunDot) * 0.55;
+        col += uSunColor * (glow + disc);
 
-        // Мягкие перистые облачные полосы в небе
-        float band = sin(d.x * 11.0 + d.z * 7.0) * cos(d.y * 18.0 - d.x * 5.0);
-        float wisp = smoothstep(0.55, 0.95, band) * smoothstep(0.04, 0.25, d.y) * smoothstep(0.65, 0.25, d.y);
-        col = mix(col, vec3(1.0), wisp * 0.16);
+        // Стилизованные плоские живописные облачные ленты (чёткий painterly-силуэт!)
+        float az = atan(d.x, d.z);
+        float w1 = sin(az * 3.0 + d.y * 9.0) * 0.5 + cos(az * 5.0 - d.y * 6.0) * 0.35 + sin(az * 9.0 + 1.2) * 0.15;
+        float w2 = cos(az * 4.0 - d.y * 12.0 + 2.0) * 0.55 + sin(az * 7.0 + d.y * 5.0) * 0.45;
+        float maskY = smoothstep(0.02, 0.14, d.y) * smoothstep(0.62, 0.24, d.y);
+        float cloud1 = smoothstep(0.28, 0.33, w1) * maskY;
+        float cloud2 = smoothstep(0.36, 0.41, w2) * smoothstep(0.06, 0.22, d.y) * smoothstep(0.45, 0.18, d.y);
+        float cloudAlpha = clamp(cloud1 * 0.62 + cloud2 * 0.42, 0.0, 0.72);
+        col = mix(col, uCloudColor, cloudAlpha);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -651,10 +668,11 @@ export function buildDetailedChassis(
   colorHex: string,
   accentHex: string,
 ): { roof: THREE.Object3D; scarf: THREE.Mesh } {
-  const mainMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.22 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.42, metalness: 0.15 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe6edf5, metalness: 0.85, roughness: 0.15 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x262a36, roughness: 0.8 });
+  // Матовые, тёплые «бархатные» материалы в духе PEAK (без дешёвого пластикового блеска)
+  const mainMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.72, metalness: 0.08 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.76, metalness: 0.06 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dfe6, metalness: 0.45, roughness: 0.35 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x2d2b30, roughness: 0.88 });
 
   // Рама и оси колёс (скруглённая рама)
   const frame = new THREE.Mesh(createRoundedBoxGeo(1.76, 0.28, 2.95, 0.06, 3), darkMat);
@@ -760,17 +778,32 @@ export function buildDetailedChassis(
 
   bodyGroup.add(roof);
 
-  // Гладкий высокополигональный водитель в шлеме + развевающийся шарф
+  // Милый водитель-скаут в стиле PEAK: цветная круглая голова, шляпа скаута с полями, рюкзак и шарф!
   const driver = new THREE.Group();
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.36, 10, 20), darkMat);
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xe8cc82, roughness: 0.85 });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2d, roughness: 0.88 });
+  const packMat = new THREE.MeshStandardMaterial({ color: 0xc24930, roughness: 0.85 });
+  const strapMat = new THREE.MeshStandardMaterial({ color: 0x3b4d5e, roughness: 0.85 });
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.36, 10, 18), shirtMat);
   torso.position.set(0, 1.48, -0.2);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.35, 26, 20), mainMat);
-  helmet.position.set(0, 1.98, -0.2);
-  const visor = new THREE.Mesh(createRoundedBoxGeo(0.52, 0.19, 0.24, 0.06, 3), new THREE.MeshStandardMaterial({ color: 0x38e8ff, roughness: 0.15, metalness: 0.4 }));
-  visor.position.set(0, 2.0, 0.06);
-  const scarf = new THREE.Mesh(createRoundedBoxGeo(0.2, 0.1, 0.95, 0.03, 3), new THREE.MeshBasicMaterial({ color: 0xffd15c }));
+  // Рюкзачок скаута за спиной
+  const backpack = new THREE.Mesh(createRoundedBoxGeo(0.46, 0.44, 0.24, 0.08, 3), packMat);
+  backpack.position.set(0, 1.5, -0.52);
+  const strap = new THREE.Mesh(createRoundedBoxGeo(0.12, 0.44, 0.62, 0.03, 2), strapMat);
+  strap.position.set(0.08, 1.48, -0.22);
+  strap.rotation.z = 0.45;
+  // Круглая цветная голова скаута
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 22, 18), mainMat);
+  head.position.set(0, 1.98, -0.2);
+  // Шляпа скаута с широкими полями (как на 1-м скриншоте PEAK!)
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.08, 22), hatMat);
+  brim.position.set(0, 2.24, -0.2);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.26, 18), hatMat);
+  crown.position.set(0, 2.38, -0.2);
+  const scarf = new THREE.Mesh(createRoundedBoxGeo(0.2, 0.1, 0.95, 0.03, 3), new THREE.MeshStandardMaterial({ color: 0xf4c95d, roughness: 0.8 }));
   scarf.position.set(0, 1.72, -0.78);
-  driver.add(torso, helmet, visor, scarf);
+  driver.add(torso, backpack, strap, head, brim, crown, scarf);
   bodyGroup.add(driver);
 
   return { roof, scarf };
@@ -1048,10 +1081,10 @@ export function buildMountainPeak(): THREE.Group {
 export function buildCloud(): THREE.Group {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xe6f5ff,
-    emissiveIntensity: 0.4,
-    roughness: 0.92,
+    color: 0xfafbf2,
+    emissive: 0xeef3e6,
+    emissiveIntensity: 0.35,
+    roughness: 0.96,
   });
   for (const [x, y, z, r] of [
     [0, 0, 0, 6.4],
@@ -1060,11 +1093,197 @@ export function buildCloud(): THREE.Group {
     [1.8, 2.5, 0, 4.3],
     [-2.5, 1.9, -0.5, 4.0],
   ] as const) {
-    const p = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), mat);
-    p.scale.set(1.18, 0.84, 0.96);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat);
+    p.scale.set(1.25, 0.72, 0.96);
     p.position.set(x, y, z);
     g.add(p);
   }
+  return g;
+}
+
+// --- Атмосферное окружение в стилистике PEAK (пальмы, гранёные утёсы, гигантский пик, кактусы, вихрь) ---
+
+export function buildPalmTree(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0xc29368, roughness: 0.92, flatShading: true });
+  const leafDark = new THREE.MeshStandardMaterial({ color: 0x26593a, roughness: 0.85, flatShading: true });
+  const leafMid = new THREE.MeshStandardMaterial({ color: 0x357548, roughness: 0.85, flatShading: true });
+
+  // Изогнутый сегментированный ствол пальмы
+  let curX = 0;
+  let curY = 0;
+  for (let i = 0; i < 6; i++) {
+    const segH = 2.0;
+    const rBot = 0.52 - i * 0.055;
+    const rTop = 0.45 - i * 0.055;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 7), trunkMat);
+    const lean = i * 0.085;
+    seg.position.set(curX + Math.sin(lean) * 0.5, curY + segH * 0.5, 0);
+    seg.rotation.z = -lean;
+    g.add(seg);
+    curX += Math.sin(lean) * 0.92;
+    curY += Math.cos(lean) * (segH * 0.92);
+  }
+
+  // Пышная крона из 7 раскидистых изогнутых листьев
+  const crown = new THREE.Group();
+  crown.position.set(curX, curY, 0);
+  for (let i = 0; i < 7; i++) {
+    const ang = (i / 7) * Math.PI * 2;
+    const frond = new THREE.Group();
+    frond.rotation.y = ang;
+    const mat = i % 2 === 0 ? leafDark : leafMid;
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 2.8), mat);
+    inner.position.set(0, 0.25, 1.3);
+    inner.rotation.x = -0.18;
+    const outer = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 2.5), mat);
+    outer.position.set(0, -0.35, 3.65);
+    outer.rotation.x = 0.42;
+    frond.add(inner, outer);
+    crown.add(frond);
+  }
+  g.add(crown);
+  enableShadows(g, true, true);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+export function buildRockCliff(variant: 'coastal' | 'canyon', scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const isCanyon = variant === 'canyon';
+  const rockMain = new THREE.MeshStandardMaterial({
+    color: isCanyon ? 0x9c3d28 : 0xb5b3a6,
+    roughness: 0.94,
+    flatShading: true,
+  });
+  const rockShade = new THREE.MeshStandardMaterial({
+    color: isCanyon ? 0x7a2b1d : 0x91948c,
+    roughness: 0.95,
+    flatShading: true,
+  });
+  const capMat = new THREE.MeshStandardMaterial({
+    color: isCanyon ? 0xebcb86 : 0xd9b16e,
+    roughness: 0.92,
+    flatShading: true,
+  });
+
+  // Монументальный гранёный утёс из нескольких сдвинутых каменных колонн
+  const col1 = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 8.2, 20, 6), rockMain);
+  col1.position.set(0, 8, 0);
+  const col2 = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 5.6, 14, 6), rockShade);
+  col2.position.set(5.4, 5.5, 2.6);
+  const col3 = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.8, 12, 6), rockMain);
+  col3.position.set(-5.0, 4.5, -2.2);
+  // Тёплая песчаная шапка сверху скалы (фирменная деталь PEAK!)
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 6.0, 1.8, 6), capMat);
+  cap.position.set(0, 18.4, 0);
+  g.add(col1, col2, col3, cap);
+
+  if (!isCanyon) {
+    // Зелёный кустик у подножия прибрежной скалы
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x387a42, roughness: 0.88, flatShading: true });
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(2.4, 0), bushMat);
+    b.position.set(-3.8, 1.4, 4.8);
+    g.add(b);
+  }
+  enableShadows(g, true, true);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+export function buildCactusCluster(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x5c8c38, roughness: 0.88, flatShading: true });
+  const makeArm = (h: number, x: number, z: number) => {
+    const trunk = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, h, 6, 8), mat);
+    trunk.position.set(x, h * 0.5 + 0.5, z);
+    g.add(trunk);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, h * 0.45, 5, 8), mat);
+    arm.position.set(x + 0.95, h * 0.58, z);
+    arm.rotation.z = -0.25;
+    g.add(arm);
+  };
+  makeArm(5.2, 0, 0);
+  makeArm(3.6, -1.8, 1.1);
+  makeArm(2.9, 1.7, -0.9);
+  enableShadows(g, true, true);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+export function buildGrassTuft(): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xb88c4a, roughness: 0.92, flatShading: true });
+  for (let i = 0; i < 5; i++) {
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.65 + (i % 2) * 0.55, 4), mat);
+    blade.position.set((i - 2) * 0.42, 0.8, ((i * 7) % 3 - 1) * 0.3);
+    blade.rotation.z = (i - 2) * 0.14;
+    g.add(blade);
+  }
+  return g;
+}
+
+export function buildSandTornado(): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xe6d49c,
+    transparent: true,
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+  });
+  for (let i = 0; i < 12; i++) {
+    const t = i / 11;
+    const r = 4.5 + t * t * 24;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 1.1 + t * 1.4, 6, 18), mat);
+    ring.rotation.x = Math.PI / 2 + (i % 2 === 0 ? 0.1 : -0.1);
+    ring.position.set(Math.sin(i * 0.7) * (2 + t * 6), i * 8.5, Math.cos(i * 0.7) * 3);
+    g.add(ring);
+  }
+  return g;
+}
+
+// Грандиозный туманный пик-гора на горизонте (как знаменитый силуэт горы в PEAK!)
+export function buildGiantPeak(biome: BiomeId): THREE.Group {
+  const g = new THREE.Group();
+  const rockCol =
+    biome === 'canyon'
+      ? 0xb55d3b
+      : biome === 'ice'
+        ? 0x628fa8
+        : biome === 'volcano'
+          ? 0x402220
+          : 0x7c9694;
+  const rockMat = new THREE.MeshStandardMaterial({ color: rockCol, roughness: 0.96, flatShading: true });
+  const sandMat = new THREE.MeshStandardMaterial({
+    color: biome === 'ice' ? 0xd9eef5 : 0xd4b279,
+    roughness: 0.95,
+    flatShading: true,
+  });
+
+  // Гигантский центральный массив из гранёных скальных блоков
+  const blocks: Array<[number, number, number, number, number, number]> = [
+    [0, 55, 0, 58, 120, 48],
+    [-46, 38, 12, 42, 84, 38],
+    [48, 42, 8, 46, 92, 40],
+    [-22, 88, -10, 34, 72, 34],
+    [24, 96, -6, 38, 86, 34],
+    [4, 122, -14, 28, 62, 28],
+    [-78, 18, 28, 36, 48, 34],
+    [82, 22, 24, 38, 52, 34],
+  ];
+  for (const [x, y, z, w, h, d] of blocks) {
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockMat);
+    m.scale.set(w, h * 0.62, d);
+    m.position.set(x, y, z);
+    m.rotation.set(x * 0.01, z * 0.02, y * 0.005);
+    g.add(m);
+  }
+  // Нижние песчаные предгорья
+  const baseL = new THREE.Mesh(new THREE.ConeGeometry(78, 42, 7), sandMat);
+  baseL.position.set(-55, 16, 46);
+  const baseR = new THREE.Mesh(new THREE.ConeGeometry(84, 46, 7), sandMat);
+  baseR.position.set(62, 18, 42);
+  g.add(baseL, baseR);
   return g;
 }
 
